@@ -27,6 +27,10 @@ try {
     }
     $opsProblems=Invoke-PilotSql $opsConfig "SELECT (SELECT count(*) FROM stock_balances WHERE quantity<0)+(SELECT count(*) FROM findings f LEFT JOIN tasks t ON t.tenant_id=f.tenant_id AND t.property_id=f.property_id AND t.id=f.task_id WHERE t.id IS NULL)+(SELECT count(*) FROM installation_bootstrap b LEFT JOIN tenant_administrators a ON a.tenant_id=b.tenant_id AND a.user_id=b.admin_id WHERE a.user_id IS NULL)" $opsScratch
     if($opsProblems.Trim() -ne '0'){throw 'Restored stock, task or initial identity integrity failed.'}
+    if($opsManifest.counts.psobject.Properties.Name -contains 'cleaning_receptions'){
+        $opsReceptionProblems=Invoke-PilotSql $opsConfig "SELECT count(*) FROM cleaning_receptions r JOIN cleaning_jobs j ON j.task_id=r.task_id LEFT JOIN cleaning_receptions p ON p.id=r.previous_id WHERE (r.source_snapshot->>'taskId')::uuid IS DISTINCT FROM r.task_id OR (r.source_snapshot->>'round')::integer IS DISTINCT FROM r.round_number OR j.acceptance_snapshot IS NULL OR (r.previous_id IS NOT NULL AND p.task_id IS DISTINCT FROM r.task_id) OR NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.object_id=r.id AND a.action='CLEANING_RECEPTION_RECORDED')" $opsScratch
+        if($opsReceptionProblems.Trim() -ne '0'){throw 'Restored manual reception sources, predecessor chain or audit facts differ.'}
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))

@@ -38,6 +38,11 @@ class Idempotency {
         if(rows.isEmpty())return Map.of("state","NOT_FOUND");
         return receipt(rows.getFirst());
     }
+    Map<String,Object> operationReceipt(Access.Scope scope,String operation,String key){
+        validateKey(key);
+        var rows=db.queryForList("SELECT state,response::text AS response FROM idempotency_records WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation=? AND request_key=?",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),operation,key);
+        return rows.isEmpty()?Map.of("state","NOT_FOUND"):receipt(rows.getFirst());
+    }
     Map<String,Object> cancelTaskCommand(Access.Scope scope,String key){
         validateKey(key);
         // A cancellation inserts the same unique key as a create. An in-flight create must commit or

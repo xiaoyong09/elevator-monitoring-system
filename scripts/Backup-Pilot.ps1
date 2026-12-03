@@ -15,6 +15,9 @@ try {
     foreach($opsTable in @('tenants','properties','app_users','tasks','findings','stock_balances','stock_movements','media_assets','cleaning_check_photos','linen_review_photos','patrol_exception_photos','identity_audit','audit_events','outbox')){
         $opsCounts[$opsTable]=[long](Invoke-PilotSql $opsConfig ('SELECT count(*) FROM '+$opsTable))
     }
+    if((Invoke-PilotSql $opsConfig "SELECT to_regclass('public.cleaning_receptions') IS NOT NULL").Trim() -eq 't'){
+        foreach($opsTable in @('cleaning_receptions','cleaning_reception_permissions')){$opsCounts[$opsTable]=[long](Invoke-PilotSql $opsConfig ('SELECT count(*) FROM '+$opsTable))}
+    }
     $opsFiles=@(Get-ChildItem -LiteralPath $opsDestination -Recurse -File | ForEach-Object {@{path=[IO.Path]::GetRelativePath($opsDestination,$_.FullName).Replace('\','/');bytes=$_.Length;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}})
     @{schemaVersion=1;createdAt=[DateTime]::UtcNow.ToString('o');counts=$opsCounts;files=$opsFiles;applicationStopped=$true;releaseDirectory=$opsPreviousRelease} | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath (Join-Path $opsDestination 'backup.json') -Encoding utf8
     Write-Host "Consistent pilot backup: $opsDestination"

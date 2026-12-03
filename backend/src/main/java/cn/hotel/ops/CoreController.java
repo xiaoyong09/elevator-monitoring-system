@@ -20,7 +20,7 @@ class CoreController {
     @GetMapping("/api/auth/me") Map<String,Object> me() {
         var a=access.actor();
         boolean admin=access.tenantAdmin(a);
-        var properties=db.queryForList("SELECT p.id,p.name,p.code,p.room_count,m.role_code FROM properties p JOIN memberships m ON m.property_id=p.id AND m.tenant_id=p.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.enabled AND (m.valid_until IS NULL OR m.valid_until>now()) ORDER BY p.code",a.id(),a.tenantId());
+        var properties=db.queryForList("SELECT p.id,p.name,p.code,p.room_count,m.role_code,EXISTS(SELECT 1 FROM cleaning_reception_permissions cr WHERE cr.tenant_id=m.tenant_id AND cr.property_id=m.property_id AND cr.user_id=m.user_id AND cr.enabled AND (cr.valid_until IS NULL OR cr.valid_until>now())) AS cleaning_reception FROM properties p JOIN memberships m ON m.property_id=p.id AND m.tenant_id=p.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.enabled AND (m.valid_until IS NULL OR m.valid_until>now()) ORDER BY p.code",a.id(),a.tenantId());
         if(admin)properties.addAll(db.queryForList("SELECT p.id,p.name,p.code,p.room_count,'ADMINISTRATION' AS role_code FROM properties p WHERE p.tenant_id=? AND NOT EXISTS(SELECT 1 FROM memberships m WHERE m.tenant_id=p.tenant_id AND m.property_id=p.id AND m.user_id=? AND m.enabled AND (m.valid_until IS NULL OR m.valid_until>now())) ORDER BY p.code",a.tenantId(),a.id()));
         return Map.of("id",a.id(),"tenantId",a.tenantId(),"name",a.displayName(),"username",a.username(),"development",env.matchesProfiles("dev"),"tenantAdmin",access.tenantAdmin(a),"passwordChangeRequired",db.queryForObject("SELECT password_change_required FROM app_users WHERE id=?",Boolean.class,a.id()),
             "properties",properties);

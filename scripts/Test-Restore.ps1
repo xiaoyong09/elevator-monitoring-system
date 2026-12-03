@@ -822,6 +822,21 @@ SELECT
         if($LASTEXITCODE -ne 0 -or $opsCorrectionQueueIndexes.Trim() -ne '2'){throw 'Restored correction queue lookup indexes are incomplete'}
         Write-Host 'Cross-task correction queue retains both store/status/history lookup indexes and the original immutable correction ledgers.'
     }
+    $opsReceptionVersion=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regclass('public.cleaning_receptions') IS NOT NULL"
+    if($LASTEXITCODE -ne 0){throw 'Restored reception schema discovery failed'}
+    if($opsReceptionVersion.Trim() -eq 't'){
+        $opsReceptionProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM cleaning_receptions r JOIN cleaning_jobs j ON j.task_id=r.task_id LEFT JOIN cleaning_receptions p ON p.id=r.previous_id WHERE (r.source_snapshot->>'taskId')::uuid IS DISTINCT FROM r.task_id OR (r.source_snapshot->>'round')::integer IS DISTINCT FROM r.round_number OR j.acceptance_snapshot IS NULL OR (r.previous_id IS NOT NULL AND p.task_id IS DISTINCT FROM r.task_id) OR NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.object_id=r.id AND a.action='CLEANING_RECEPTION_RECORDED') OR NOT EXISTS(SELECT 1 FROM outbox o WHERE o.object_id=r.id AND o.event_type='CLEANING_RECEPTION_RECORDED')"
+        if($LASTEXITCODE -ne 0 -or $opsReceptionProblems.Trim() -ne '0'){throw 'Restored manual reception source, chain, audit or outbox facts differ'}
+        $opsReceptionTrigger=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM pg_trigger WHERE tgname='cleaning_reception_frozen' AND NOT tgisinternal AND tgenabled='O'"
+        if($LASTEXITCODE -ne 0 -or $opsReceptionTrigger.Trim() -ne '1'){throw 'Restored reception history immutability trigger is missing'}
+        $opsReceptionTextVersion=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT EXISTS(SELECT 1 FROM flyway_schema_history WHERE version='68' AND success)"
+        if($LASTEXITCODE -ne 0){throw 'Restored reception source-text version discovery failed'}
+        if($opsReceptionTextVersion.Trim() -eq 't'){
+            $opsReceptionTextProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM cleaning_receptions WHERE source_text IS NOT NULL AND (source_snapshot IS DISTINCT FROM source_text::jsonb OR source_sha256 IS DISTINCT FROM encode(sha256(convert_to(source_text,'UTF8')),'hex'))"
+            if($LASTEXITCODE -ne 0 -or $opsReceptionTextProblems.Trim() -ne '0'){throw 'Restored reception original source text/hash differs'}
+        }
+        Write-Host 'Manual reception sources, original rounds, predecessor chains, audit/outbox and immutable history remain consistent.'
+    }
     Write-Host 'Every review photo backup matches its saved byte length and SHA-256; final manifest evidence remains readable after recovery.'
     Write-Host 'Development backup restored into a separate scratch database. No negative stock, orphan findings, or missing photo files found.'
     Write-Host 'Maintenance periods retain their task, SYSTEM creator, equipment and original scheduled-time snapshot.'

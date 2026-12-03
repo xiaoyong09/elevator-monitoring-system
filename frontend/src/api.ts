@@ -19,7 +19,7 @@ export async function download(path:string,body:unknown):Promise<Blob>{
   return r.blob();
 }
 export type Row=Record<string,unknown>;
-export type Property={id:string;name:string;code:string;room_count:number;role_code:string};
+export type Property={id:string;name:string;code:string;room_count:number;role_code:string;cleaning_reception?:boolean};
 export type User={id:string;tenantId:string;name:string;username:string;development:boolean;tenantAdmin:boolean;passwordChangeRequired:boolean;properties:Property[]};
 export type Task={id:string;title:string;description:string;category:string;priority:string;status:string;version:number;location_id:string;location_name:string;assignee_id:string|null;assignee_name:string|null;created_by:string|null;creation_executor?:string;maintenance?:{plan_id:string;scheduled_at:string;plan_snapshot:string};submitted_by:string|null;created_at:string;due_at:string;severity?:string;safety_reviewer_id?:string|null;safety_reviewer_name?:string|null;inspection_inspector_id?:string|null;events?:{actor:string;action:string;note:string;created_at:string;to_status:string}[]};
 export type Location={id:string;name:string;kind:string};
