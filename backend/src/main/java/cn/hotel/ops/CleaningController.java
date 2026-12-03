@@ -32,7 +32,8 @@ class CleaningController {
             return Map.of("id",id,"version",r.version()+1,"round",1);
         });
     }
-    @PostMapping("/start") @Transactional Map<String,Object> start(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@Valid @RequestBody Start r){
+    @PostMapping("/start") @Transactional Map<String,Object> start(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody Start r){
+        if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);cleaning.task(s,id,false);
         return idem.execute(s,"CLEANING_START_"+id,key,r,()->{
             var t=cleaning.task(s,id,true);cleaning.version(t,r.version());var j=cleaning.required(s,t);

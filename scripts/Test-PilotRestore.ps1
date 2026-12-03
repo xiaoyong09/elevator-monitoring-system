@@ -31,6 +31,11 @@ try {
         $opsReceptionProblems=Invoke-PilotSql $opsConfig "SELECT count(*) FROM cleaning_receptions r JOIN cleaning_jobs j ON j.task_id=r.task_id LEFT JOIN cleaning_receptions p ON p.id=r.previous_id WHERE (r.source_snapshot->>'taskId')::uuid IS DISTINCT FROM r.task_id OR (r.source_snapshot->>'round')::integer IS DISTINCT FROM r.round_number OR j.acceptance_snapshot IS NULL OR (r.previous_id IS NOT NULL AND p.task_id IS DISTINCT FROM r.task_id) OR NOT EXISTS(SELECT 1 FROM audit_events a WHERE a.object_id=r.id AND a.action='CLEANING_RECEPTION_RECORDED')" $opsScratch
         if($opsReceptionProblems.Trim() -ne '0'){throw 'Restored manual reception sources, predecessor chain or audit facts differ.'}
     }
+    $opsOutcomeGuard=Invoke-PilotSql $opsConfig "SELECT EXISTS(SELECT 1 FROM flyway_schema_history WHERE version='70' AND success)" $opsScratch
+    if($opsOutcomeGuard.Trim() -eq 't'){
+        $opsOutcomeProblems=Invoke-PilotSql $opsConfig "SELECT count(*) FROM inspections i CROSS JOIN LATERAL jsonb_array_elements(i.results) r WHERE r->>'outcome' IN ('NOT_CHECKABLE','NOT_APPLICABLE') AND (i.status='ACCEPTED' OR i.patrol_item_id IS NOT NULL OR length(btrim(coalesce(r->>'reason','')))=0 OR (r->>'passed')::boolean IS DISTINCT FROM false)" $opsScratch
+        if($opsOutcomeProblems.Trim() -ne '0'){throw 'Restored unperformed inspection outcomes were incorrectly accepted or lost their reasons.'}
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))

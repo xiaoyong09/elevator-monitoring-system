@@ -12,7 +12,8 @@ class CleaningEvidence {
         for(var result:results){
             var question=questions.stream().filter(q->q.get("key").equals(result.key())).findFirst().orElseThrow();
             var ids=result.photoIds()==null?List.<UUID>of():result.photoIds();
-            if(Boolean.TRUE.equals(question.get("photoRequired"))&&ids.isEmpty())throw ApiException.invalid("检查项“"+question.get("label")+"”需要本轮照片，请从清洁任务进入检查并上传");
+            boolean exception=Set.of("NOT_CHECKABLE","NOT_APPLICABLE").contains(Objects.toString(result.outcome(),""));
+            if(!exception&&Boolean.TRUE.equals(question.get("photoRequired"))&&ids.isEmpty())throw ApiException.invalid("检查项“"+question.get("label")+"”需要本轮照片，请从清洁任务进入检查并上传");
             if(ids.isEmpty())continue;
             if(task==null)throw ApiException.invalid("逐项照片须关联本次清洁作业");
             if(new HashSet<>(ids).size()!=ids.size())throw ApiException.invalid("同一检查项的照片不能重复选择");

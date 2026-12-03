@@ -15,5 +15,8 @@ class TaskController {
         if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新登录核对草稿");
         return tasks.create(propertyId,key,r);
     }
-    @PostMapping("/{id}/transitions") Map<String,Object> transition(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@Valid @RequestBody TaskService.Transition r){return tasks.transition(propertyId,id,key,r);}
+    @PostMapping("/{id}/transitions") Map<String,Object> transition(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody TaskService.Transition r){
+        if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
+        return tasks.transition(propertyId,id,key,r);
+    }
 }

@@ -399,6 +399,7 @@ SELECT
   OR p.task_id<>i.cleaning_task_id OR p.round_number<>i.cleaning_round OR p.mode<>i.mode OR p.uploaded_by<>i.inspector_id OR p.item_key<>l.item_key)
  +(SELECT count(*) FROM inspections i CROSS JOIN LATERAL jsonb_array_elements(i.template_snapshot->'items') q
   WHERE i.cleaning_task_id IS NOT NULL AND COALESCE((q->>'photoRequired')::boolean,false)
+  AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(i.results) r WHERE r->>'key'=q->>'key' AND r->>'outcome' IN ('NOT_CHECKABLE','NOT_APPLICABLE'))
   AND NOT EXISTS(SELECT 1 FROM cleaning_check_photo_links l WHERE l.inspection_id=i.id AND l.item_key=q->>'key'))
  +(SELECT count(*) FROM cleaning_jobs j CROSS JOIN LATERAL jsonb_array_elements(j.acceptance_snapshot->'checks') c
    CROSS JOIN LATERAL jsonb_array_elements(c->'photos') p
@@ -836,6 +837,15 @@ SELECT
             if($LASTEXITCODE -ne 0 -or $opsReceptionTextProblems.Trim() -ne '0'){throw 'Restored reception original source text/hash differs'}
         }
         Write-Host 'Manual reception sources, original rounds, predecessor chains, audit/outbox and immutable history remain consistent.'
+    }
+    $opsOutcomeGuard=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT EXISTS(SELECT 1 FROM flyway_schema_history WHERE version='70' AND success)"
+    if($LASTEXITCODE -ne 0){throw 'Restored inspection outcome version discovery failed'}
+    if($opsOutcomeGuard.Trim() -eq 't'){
+        $opsOutcomeProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM inspections i CROSS JOIN LATERAL jsonb_array_elements(i.results) r WHERE r->>'outcome' IN ('NOT_CHECKABLE','NOT_APPLICABLE') AND (i.status='ACCEPTED' OR i.patrol_item_id IS NOT NULL OR length(btrim(coalesce(r->>'reason','')))=0 OR (r->>'passed')::boolean IS DISTINCT FROM false)"
+        if($LASTEXITCODE -ne 0 -or $opsOutcomeProblems.Trim() -ne '0'){throw 'Restored inspection exceptions lost reasons or became accepted/covered'}
+        $opsOutcomeTriggers=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM pg_trigger WHERE tgname='inspection_outcomes_valid' AND tgenabled='O' AND NOT tgisinternal"
+        if($LASTEXITCODE -ne 0 -or $opsOutcomeTriggers.Trim() -ne '1'){throw 'Restored inspection outcome guard is missing'}
+        Write-Host 'Unperformed inspection outcomes retain reasons, non-pass markers and acceptance/coverage blocking.'
     }
     Write-Host 'Every review photo backup matches its saved byte length and SHA-256; final manifest evidence remains readable after recovery.'
     Write-Host 'Development backup restored into a separate scratch database. No negative stock, orphan findings, or missing photo files found.'

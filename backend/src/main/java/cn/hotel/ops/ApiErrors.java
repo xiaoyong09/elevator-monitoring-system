@@ -25,7 +25,7 @@ class ApiErrors {
     ResponseEntity<?> method(Exception e) { return response(405,"METHOD_NOT_ALLOWED","该接口不支持此操作方式"); }
     @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
     ResponseEntity<?> media(Exception e) { return response(415,"UNSUPPORTED_MEDIA_TYPE","提交的数据类型不支持"); }
-    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,org.springframework.web.multipart.support.MissingServletRequestPartException.class})
+    @ExceptionHandler({org.springframework.web.bind.MissingServletRequestParameterException.class,org.springframework.web.bind.MissingRequestHeaderException.class,org.springframework.web.multipart.support.MissingServletRequestPartException.class})
     ResponseEntity<?> missing(Exception e) { return response(400,"INVALID_REQUEST","缺少必要请求参数"); }
     @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
     ResponseEntity<?> notFound(Exception e) { return response(404,"NOT_FOUND","接口或资源不存在"); }

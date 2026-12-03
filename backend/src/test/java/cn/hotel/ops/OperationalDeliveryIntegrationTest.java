@@ -111,13 +111,77 @@ class OperationalDeliveryIntegrationTest {
         var contradiction=f.inspection(List.of(Map.of("key","passage","outcome","NOT_APPLICABLE","passed",true,"reason","无此设施","note",""),Map.of("key","water","passed",true,"note","")));
         f.staff.post(f.path("/inspections"),contradiction,400);
     }
-    @Test void cleaningAcceptanceBlocksExceptionOutcomeEvenAfterASeparateIndependentReview()throws Exception{
+    @Test void cleaningExceptionsCannotReviewOrAcceptAndReworkRequiresFreshChecks()throws Exception{
         UUID standard=f.cleaningTemplate(),task=f.cleaningConfigured(standard);f.cleaningStart(task);
-        var check=f.staff.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SELF",true),200); // replace the result with an exception on a fresh independent fixture
-        var detail=f.manager.get(f.cleaningPath(task),200);assertThat(detail.get("submissionBlockers").toString()).doesNotContain("已消除");
-        UUID id=UUID.fromString(check.get("id").asText());f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","先确认普通结果"),200);
-        f.cleaningMove(f.staff,task,"SUBMIT",200); // normal check still follows the existing path
-        assertThat(f.manager.get(f.cleaningPath(task),200).get("acceptanceBlockers").toString()).contains("主管抽检");
+        var body=new LinkedHashMap<>(f.cleaningCheck(task,standard,"SELF",true));
+        body.put("results",List.of(Map.of("key","surface","outcome","NOT_CHECKABLE","reason","维修封闭无法进入","passed",false)));
+        var check=f.staff.post(f.path("/inspections"),body,200);UUID id=UUID.fromString(check.get("id").asText());
+        f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","不得将未查记为通过"),409);
+        assertThatThrownBy(()->db.update("UPDATE inspections SET status='ACCEPTED' WHERE id=?",id)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        f.cleaningMove(f.staff,task,"SUBMIT",200);f.cleaningMove(f.manager,task,"ACCEPT",409);f.cleaningMove(f.manager,task,"REJECT",200);
+        var state=f.manager.get(f.cleaningPath(task),200);assertThat(state.get("job").get("round_number").asInt()).isEqualTo(2);
+        assertThat(state.get("checks").get(0).get("results").get(0).get("outcome").asText()).isEqualTo("NOT_CHECKABLE");
+        f.cleaningMove(f.staff,task,"SUBMIT",409);f.cleaningStart(task);
+        var recheck=f.staff.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SELF",true),200);
+        f.supervisor.post(f.path("/inspections/"+recheck.get("id").asText()+"/review"),Map.of("note","维修结束后本轮重新检查"),200);
+        f.cleaningMove(f.staff,task,"SUBMIT",200);
+        var spot=f.supervisor.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SPOT",true),200);
+        f.manager.post(f.path("/inspections/"+spot.get("id").asText()+"/review"),Map.of("note","独立核对新轮抽检"),200);f.cleaningMove(f.manager,task,"ACCEPT",200);
+        assertThat(f.manager.get(f.cleaningPath(task),200).get("job").get("acceptance_snapshot").get("checks").toString()).doesNotContain("NOT_CHECKABLE");
+    }
+    @Test void inspectionRequiresExplicitOutcomeOrLegacyBooleanAndRejectsUnknownOutcome()throws Exception{
+        for(Map<String,Object> item:List.<Map<String,Object>>of(Map.of("key","passage","note",""),Map.of("key","passage","outcome","SKIP","reason","理由"),Map.of("key","passage","outcome","PASS","passed",false))){
+            f.staff.post(f.path("/inspections"),f.inspection(List.of(item,Map.of("key","water","passed",true,"note",""))),400);
+        }
+        var source=new LinkedHashMap<>(f.inspection(f.results(true)));String key=UUID.randomUUID().toString();
+        var first=f.staff.post(f.path("/inspections"),source,key,200);assertThat(f.staff.post(f.path("/inspections"),source,key,200)).isEqualTo(first);
+    }
+    @Test void inspectionExceptionsAllowMissingPhotosButStillBlockPhotoBasedAcceptance()throws Exception{
+        UUID standard=f.cleaningPhotoTemplate(),task=f.cleaningConfigured(standard);f.cleaningStart(task);
+        var body=new LinkedHashMap<>(f.cleaningCheck(task,standard,"SELF",true));body.put("results",List.of(Map.of("key","surface","outcome","NOT_APPLICABLE","reason","现场该结构与模板不符，待管理者核对","passed",false)));
+        var result=f.staff.post(f.path("/inspections"),body,200);assertThat(result.get("defectTasks").isEmpty()).isTrue();
+        f.manager.post(f.path("/inspections/"+result.get("id").asText()+"/review"),Map.of("note","不能免除原标准"),409);
+    }
+    @Test void plannedPatrolCannotUseInspectionExceptionsAsCoverage()throws Exception{
+        UUID plan=f.patrolApproved();
+        var body=new LinkedHashMap<>(f.patrolInspection(plan,f.room,true));
+        body.put("results",List.of(Map.of("key","passage","outcome","NOT_CHECKABLE","reason","无法进入","passed",false),Map.of("key","water","passed",true,"note","")));
+        f.supervisor.post(f.path("/inspections"),body,400);
+        assertThat(f.patrolDetail(plan).get("counts").get("inspected").asInt()).isZero();
+    }
+
+    String actionReceipt(UUID task,String kind,String key){return f.path("/tasks/"+task+"/action-commands/"+kind+"/"+key);}
+    JsonNode actionReceipt(OperationsIntegrationTest.Session actor,UUID task,String kind,String key,UUID expected,int status)throws Exception{
+        var response=actor.raw("GET",actionReceipt(task,kind,key),null,null,false,null,expected);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        if(status==200)assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        return json.readTree(response.body());
+    }
+    @Test void taskActionReceiptFindsOriginalTransitionOnlyForOriginalActor()throws Exception{
+        UUID task=f.create(f.staff,"SERVICE");String key=UUID.randomUUID().toString();
+        assertThat(actionReceipt(f.staff,task,"TRANSITION",key,f.staffId,200).get("state").asText()).isEqualTo("NOT_FOUND");
+        var body=Map.of("version",0,"action","CLAIM","note","现场实际接单");var original=f.staff.post(f.path("/tasks/"+task+"/transitions"),body,key,200);
+        assertThat(actionReceipt(f.staff,task,"TRANSITION",key,f.staffId,200).get("result")).isEqualTo(original);
+        assertThat(actionReceipt(f.manager,task,"TRANSITION",key,f.managerId,200).get("state").asText()).isEqualTo("NOT_FOUND");
+        assertThat(f.staff.post(f.path("/tasks/"+task+"/transitions"),body,key,200)).isEqualTo(original);
+        assertThat(db.queryForObject("SELECT count(*) FROM task_events WHERE task_id=? AND action='CLAIM'",Integer.class,task)).isEqualTo(1);
+        actionReceipt(f.staff,task,"TRANSITION",key,f.managerId,409);actionReceipt(f.outsider,task,"TRANSITION",key,f.outsiderId,403);
+    }
+    @Test void cleaningStartReceiptSurvivesCurrentVersionChangesAndRejectsLostTaskScope()throws Exception{
+        UUID task=f.cleaningConfigured(f.cleaningTemplate());String key=UUID.randomUUID().toString();var body=Map.of("version",f.cleaningVersion(task));
+        var original=f.staff.post(f.cleaningPath(task)+"/start",body,key,200);
+        assertThat(actionReceipt(f.staff,task,"CLEANING_START",key,f.staffId,200).get("result")).isEqualTo(original);
+        assertThat(f.staff.post(f.cleaningPath(task)+"/start",body,key,200)).isEqualTo(original);
+        db.update("UPDATE tasks SET assignee_id=? WHERE id=?",f.supervisorId,task);actionReceipt(f.staff,task,"CLEANING_START",key,f.staffId,404);
+        db.update("UPDATE memberships SET enabled=false WHERE property_id=? AND user_id=?",f.site,f.staffId);actionReceipt(f.staff,task,"CLEANING_START",key,f.staffId,403);
+    }
+    @Test void taskActionCommandsValidateKindsKeysAndExpectedActorBeforeWriting()throws Exception{
+        UUID task=f.create(f.staff,"SERVICE");actionReceipt(f.staff,task,"BAD",UUID.randomUUID().toString(),f.staffId,400);actionReceipt(f.staff,task,"TRANSITION","bad",f.staffId,400);actionReceipt(f.staff,task,"CLEANING_START",UUID.randomUUID().toString(),f.staffId,400);
+        f.staff.get(actionReceipt(task,"TRANSITION",UUID.randomUUID().toString()),400);
+        var body=Map.of("version",0,"action","CLAIM","note","账号切换后不得错误重试");
+        assertThat(f.staff.raw("POST",f.path("/tasks/"+task+"/transitions"),json.writeValueAsString(body),UUID.randomUUID().toString(),true,"application/json",f.managerId).statusCode()).isEqualTo(409);
+        UUID cleaning=f.cleaningConfigured(f.cleaningTemplate());assertThat(f.staff.raw("POST",f.cleaningPath(cleaning)+"/start",json.writeValueAsString(Map.of("version",f.cleaningVersion(cleaning))),UUID.randomUUID().toString(),true,"application/json",f.managerId).statusCode()).isEqualTo(409);
+        assertThat(db.queryForObject("SELECT count(*) FROM task_events WHERE task_id=? AND action='CLAIM'",Integer.class,task)).isZero();
     }
 
     @Test void receptionCommandReceiptIsScopedToCurrentActorTaskAndAuthorization()throws Exception{

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 class InspectionController {
     private final Access access;private final JdbcTemplate db;private final Idempotency idem;private final Journal journal;private final ObjectMapper json;private final TaskService tasks;private final InspectionScope scopes;private final CleaningWorkflow cleaning;private final CleaningEvidence evidence;private final PatrolWorkflow patrol;
     InspectionController(Access a,JdbcTemplate d,Idempotency i,Journal j,ObjectMapper o,TaskService t,InspectionScope scopes,CleaningWorkflow cleaning,CleaningEvidence evidence,PatrolWorkflow patrol){access=a;db=d;idem=i;journal=j;json=o;tasks=t;this.scopes=scopes;this.cleaning=cleaning;this.evidence=evidence;this.patrol=patrol;}
-    record Result(@NotBlank String key,Boolean passed,@Size(max=40) String outcome,@Size(max=2000) String reason,@Size(max=2000) String note,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=3) List<@NotNull UUID> photoIds){}
+    record Result(@NotBlank String key,Boolean passed,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=40) String outcome,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=2000) String reason,@Size(max=2000) String note,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=3) List<@NotNull UUID> photoIds){}
     record Submit(@NotNull UUID templateId,@Min(1) int templateVersion,@NotNull UUID locationId,@NotEmpty @Size(max=50) List<@NotNull @Valid Result> results,String mode,@JsonInclude(JsonInclude.Include.NON_NULL) UUID cleaningTaskId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(1) Integer cleaningRound,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer cleaningTaskVersion,@JsonInclude(JsonInclude.Include.NON_NULL) UUID patrolItemId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer patrolItemVersion){}
     record Review(@NotBlank @Size(max=2000) String note){}
     @GetMapping("/inspection-templates") List<Map<String,Object>> templates(@PathVariable UUID propertyId){
@@ -56,13 +56,16 @@ class InspectionController {
             List<Map<String,Object>> normalized=new ArrayList<>();
             for(Result result:r.results()){
                 var question=questions.stream().filter(q->q.get("key").equals(result.key())).findFirst().orElseThrow();
+                if(result.outcome()==null&&result.passed()==null)throw ApiException.invalid("每个检查项必须明确选择结果");
                 String outcome=result.outcome()==null?(Boolean.TRUE.equals(result.passed())?"PASS":"FAIL"):result.outcome().trim().toUpperCase(Locale.ROOT);
                 if(!Set.of("PASS","FAIL","NOT_CHECKABLE","NOT_APPLICABLE").contains(outcome))throw ApiException.invalid("未知检查结果");
                 boolean passed="PASS".equals(outcome);
                 if(result.passed()!=null&&result.passed()!=passed)throw ApiException.invalid("检查结果与合格标记不一致");
                 String reason=Objects.toString(result.reason(),"").trim(),note=Objects.toString(result.note(),"").trim();
-                if(Set.of("NOT_CHECKABLE","NOT_APPLICABLE").contains(outcome)&&reason.isBlank())throw ApiException.invalid("不可检查或不适用必须填写原因");
-                if(("FAIL".equals(outcome)||Boolean.TRUE.equals(question.get("noteRequired")))&&note.isBlank())throw ApiException.invalid("不合格项目及要求观察说明的项目必须填写现场说明");
+                boolean exception=Set.of("NOT_CHECKABLE","NOT_APPLICABLE").contains(outcome);
+                if(exception&&r.patrolItemId()!=null)throw ApiException.invalid("计划巡视的无法执行事项请从原点位登记异常与补查安排，不能作为已查提交");
+                if(exception&&reason.isBlank())throw ApiException.invalid("不可检查或不适用必须填写原因");
+                if(!exception&&("FAIL".equals(outcome)||Boolean.TRUE.equals(question.get("noteRequired")))&&note.isBlank())throw ApiException.invalid("不合格项目及要求观察说明的项目必须填写现场说明");
                 var normalizedResult=new LinkedHashMap<String,Object>();normalizedResult.put("key",result.key());normalizedResult.put("passed",passed);normalizedResult.put("outcome",outcome);normalizedResult.put("reason",reason);normalizedResult.put("note",note);if(result.photoIds()!=null)normalizedResult.put("photoIds",result.photoIds());normalized.add(normalizedResult);
             }
             String snapshot=write(Map.of("title",template.get("title"),"kind",template.get("kind"),"version",r.templateVersion(),"items",questions,"applicability",rules,"mode",mode));

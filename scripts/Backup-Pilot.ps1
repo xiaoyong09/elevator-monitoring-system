@@ -12,7 +12,7 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Pilot database backup failed.'}
     Copy-Item -LiteralPath (Join-Path $opsPilotDirectory 'uploads') -Destination (Join-Path $opsDestination 'uploads') -Recurse
     $opsCounts=@{}
-    foreach($opsTable in @('tenants','properties','app_users','tasks','findings','stock_balances','stock_movements','media_assets','cleaning_check_photos','linen_review_photos','patrol_exception_photos','identity_audit','audit_events','outbox')){
+    foreach($opsTable in @('tenants','properties','app_users','tasks','findings','inspections','idempotency_records','stock_balances','stock_movements','media_assets','cleaning_check_photos','linen_review_photos','patrol_exception_photos','identity_audit','audit_events','outbox')){
         $opsCounts[$opsTable]=[long](Invoke-PilotSql $opsConfig ('SELECT count(*) FROM '+$opsTable))
     }
     if((Invoke-PilotSql $opsConfig "SELECT to_regclass('public.cleaning_receptions') IS NOT NULL").Trim() -eq 't'){

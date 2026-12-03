@@ -1,3 +1,4 @@
+import { clearTaskActionPending } from './TaskActionRecovery';
 export type ReceptionPending={actor:string;property:string;task:string;key:string;createdAt:number;body:Record<string,unknown>};
 const prefix='hotel-reception-pending-v1:';
 const slot=(actor:string,property:string,task:string)=>prefix+[actor,property,task].join(':');
@@ -6,4 +7,4 @@ export function readReceptionPending(actor:string,property:string,task:string):R
 }
 export function saveReceptionPending(p:ReceptionPending){try{sessionStorage.setItem(slot(p.actor,p.property,p.task),JSON.stringify(p))}catch{throw new Error('暂时无法保存待确认请求，请检查浏览器存储设置后重试。')}}
 export function removeReceptionPending(actor:string,property:string,task:string){try{sessionStorage.removeItem(slot(actor,property,task))}catch{/* State is cleared in memory even if storage becomes unavailable. */}}
-export function clearReceptionPending(){try{Object.keys(sessionStorage).filter(key=>key.startsWith(prefix)).forEach(key=>sessionStorage.removeItem(key))}catch{/* Unavailable storage cannot retain an acceptance draft. */}}
+export function clearReceptionPending(){clearTaskActionPending();try{Object.keys(sessionStorage).filter(key=>key.startsWith(prefix)).forEach(key=>sessionStorage.removeItem(key))}catch{/* Unavailable storage cannot retain an acceptance draft. */}}
