@@ -95,6 +95,7 @@ class CleaningWorkflow {
             String label=mode.equals("SELF")?"员工自检":"主管抽检";
             if(rows.isEmpty())reasons.add("本轮尚未提交"+label);
             else if(acceptance&&!"ACCEPTED".equals(rows.getFirst().get("status")))reasons.add(label+"尚未完成独立复核");
+            else if(acceptance&&Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM inspections i,jsonb_array_elements(i.results) r WHERE i.cleaning_task_id=? AND i.cleaning_round=? AND i.mode=? AND r->>'outcome' IN ('NOT_CHECKABLE','NOT_APPLICABLE'))",Boolean.class,t.get("id"),j.get("round_number"),mode)))reasons.add(label+"含不可检查或不适用项目，不能作为本轮清洁完成依据");
             if(!rows.isEmpty()&&mode.equals("SELF")&&!Objects.equals(rows.getFirst().get("inspector_id"),t.get("assignee_id")))reasons.add("自检人员与当前处理人不符，请重新开工检查");
         }
         if(acceptance){

@@ -98,6 +98,28 @@ class OperationalDeliveryIntegrationTest {
         assertThatThrownBy(()->db.update("UPDATE cleaning_receptions SET note='rewrite' WHERE task_id=?",task)).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThatThrownBy(()->db.update("DELETE FROM cleaning_receptions WHERE task_id=?",task)).isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
+
+    @Test void inspectionSupportsNotCheckableAndNotApplicableWithReasonsButNeverTreatsThemAsPass()throws Exception{
+        var body=f.inspection(List.of(Map.of("key","passage","outcome","NOT_CHECKABLE","passed",false,"reason","房间正在维修，现场无法进入","note",""),Map.of("key","water","outcome","NOT_APPLICABLE","passed",false,"reason","该区域没有此设施","note","")));
+        var submitted=f.staff.post(f.path("/inspections"),body,200);UUID id=UUID.fromString(submitted.get("id").asText());
+        assertThat(submitted.get("defectTasks").size()).isZero();assertThat(f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","不能把例外当作合格"),409).get("code").asText()).isEqualTo("CONFLICT");
+        var row=f.manager.get(f.path("/inspection-records?status=REVIEW"),200);assertThat(row.get("records").get(0).get("results").get(0).get("outcome").asText()).isEqualTo("NOT_CHECKABLE");
+    }
+    @Test void inspectionExceptionReasonsAreMandatoryAndOutcomeCannotContradictPassed()throws Exception{
+        var missing=f.inspection(List.of(Map.of("key","passage","outcome","NOT_CHECKABLE","passed",false,"reason","","note",""),Map.of("key","water","passed",true,"note","")));
+        f.staff.post(f.path("/inspections"),missing,400);
+        var contradiction=f.inspection(List.of(Map.of("key","passage","outcome","NOT_APPLICABLE","passed",true,"reason","无此设施","note",""),Map.of("key","water","passed",true,"note","")));
+        f.staff.post(f.path("/inspections"),contradiction,400);
+    }
+    @Test void cleaningAcceptanceBlocksExceptionOutcomeEvenAfterASeparateIndependentReview()throws Exception{
+        UUID standard=f.cleaningTemplate(),task=f.cleaningConfigured(standard);f.cleaningStart(task);
+        var check=f.staff.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SELF",true),200); // replace the result with an exception on a fresh independent fixture
+        var detail=f.manager.get(f.cleaningPath(task),200);assertThat(detail.get("submissionBlockers").toString()).doesNotContain("已消除");
+        UUID id=UUID.fromString(check.get("id").asText());f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","先确认普通结果"),200);
+        f.cleaningMove(f.staff,task,"SUBMIT",200); // normal check still follows the existing path
+        assertThat(f.manager.get(f.cleaningPath(task),200).get("acceptanceBlockers").toString()).contains("主管抽检");
+    }
+
     @Test void receptionCommandReceiptIsScopedToCurrentActorTaskAndAuthorization()throws Exception{
         UUID task=closed();grant(f.managerId);grant(f.supervisorId);String key=UUID.randomUUID().toString();
         assertThat(f.manager.get(reception()+"/"+task+"/commands/"+key,200).get("state").asText()).isEqualTo("NOT_FOUND");

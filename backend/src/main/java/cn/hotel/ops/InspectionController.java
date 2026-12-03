@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 class InspectionController {
     private final Access access;private final JdbcTemplate db;private final Idempotency idem;private final Journal journal;private final ObjectMapper json;private final TaskService tasks;private final InspectionScope scopes;private final CleaningWorkflow cleaning;private final CleaningEvidence evidence;private final PatrolWorkflow patrol;
     InspectionController(Access a,JdbcTemplate d,Idempotency i,Journal j,ObjectMapper o,TaskService t,InspectionScope scopes,CleaningWorkflow cleaning,CleaningEvidence evidence,PatrolWorkflow patrol){access=a;db=d;idem=i;journal=j;json=o;tasks=t;this.scopes=scopes;this.cleaning=cleaning;this.evidence=evidence;this.patrol=patrol;}
-    record Result(@NotBlank String key,@NotNull Boolean passed,@Size(max=2000) String note,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=3) List<@NotNull UUID> photoIds){}
+    record Result(@NotBlank String key,Boolean passed,@Size(max=40) String outcome,@Size(max=2000) String reason,@Size(max=2000) String note,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=3) List<@NotNull UUID> photoIds){}
     record Submit(@NotNull UUID templateId,@Min(1) int templateVersion,@NotNull UUID locationId,@NotEmpty @Size(max=50) List<@NotNull @Valid Result> results,String mode,@JsonInclude(JsonInclude.Include.NON_NULL) UUID cleaningTaskId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(1) Integer cleaningRound,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer cleaningTaskVersion,@JsonInclude(JsonInclude.Include.NON_NULL) UUID patrolItemId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer patrolItemVersion){}
     record Review(@NotBlank @Size(max=2000) String note){}
     @GetMapping("/inspection-templates") List<Map<String,Object>> templates(@PathVariable UUID propertyId){
@@ -53,17 +53,25 @@ class InspectionController {
             Set<String> actual=new HashSet<>();r.results().forEach(x->actual.add(x.key()));
             if(!actual.equals(expected)||actual.size()!=r.results().size())throw ApiException.invalid("必须逐项提交当前检查模板，不能漏项或重复");
             UUID id=UUID.randomUUID();
+            List<Map<String,Object>> normalized=new ArrayList<>();
             for(Result result:r.results()){
                 var question=questions.stream().filter(q->q.get("key").equals(result.key())).findFirst().orElseThrow();
-                if((!result.passed()||Boolean.TRUE.equals(question.get("noteRequired")))&&(result.note()==null||result.note().isBlank()))throw ApiException.invalid("不合格项目及要求观察说明的项目必须填写现场说明");
+                String outcome=result.outcome()==null?(Boolean.TRUE.equals(result.passed())?"PASS":"FAIL"):result.outcome().trim().toUpperCase(Locale.ROOT);
+                if(!Set.of("PASS","FAIL","NOT_CHECKABLE","NOT_APPLICABLE").contains(outcome))throw ApiException.invalid("未知检查结果");
+                boolean passed="PASS".equals(outcome);
+                if(result.passed()!=null&&result.passed()!=passed)throw ApiException.invalid("检查结果与合格标记不一致");
+                String reason=Objects.toString(result.reason(),"").trim(),note=Objects.toString(result.note(),"").trim();
+                if(Set.of("NOT_CHECKABLE","NOT_APPLICABLE").contains(outcome)&&reason.isBlank())throw ApiException.invalid("不可检查或不适用必须填写原因");
+                if(("FAIL".equals(outcome)||Boolean.TRUE.equals(question.get("noteRequired")))&&note.isBlank())throw ApiException.invalid("不合格项目及要求观察说明的项目必须填写现场说明");
+                var normalizedResult=new LinkedHashMap<String,Object>();normalizedResult.put("key",result.key());normalizedResult.put("passed",passed);normalizedResult.put("outcome",outcome);normalizedResult.put("reason",reason);normalizedResult.put("note",note);if(result.photoIds()!=null)normalizedResult.put("photoIds",result.photoIds());normalized.add(normalizedResult);
             }
             String snapshot=write(Map.of("title",template.get("title"),"kind",template.get("kind"),"version",r.templateVersion(),"items",questions,"applicability",rules,"mode",mode));
-            evidence.validate(s,r.cleaningTaskId(),r.cleaningRound(),mode,questions,r.results());
-            db.update("INSERT INTO inspections(id,tenant_id,property_id,template_id,template_version,location_id,inspector_id,results,template_snapshot,mode,cleaning_task_id,cleaning_round,patrol_item_id,created_at) VALUES(?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,statement_timestamp())",id,s.actor().tenantId(),propertyId,r.templateId(),r.templateVersion(),r.locationId(),s.actor().id(),write(r.results()),snapshot,mode,r.cleaningTaskId(),r.cleaningRound(),r.patrolItemId());
-            evidence.link(s,id,r.results());
+            List<Result> normalizedResults=normalized.stream().map(x->new Result((String)x.get("key"),(Boolean)x.get("passed"),(String)x.get("outcome"),(String)x.get("reason"),(String)x.get("note"),(List<UUID>)x.get("photoIds"))).toList();
+            evidence.validate(s,r.cleaningTaskId(),r.cleaningRound(),mode,questions,normalizedResults);
+            db.update("INSERT INTO inspections(id,tenant_id,property_id,template_id,template_version,location_id,inspector_id,results,template_snapshot,mode,cleaning_task_id,cleaning_round,patrol_item_id,created_at) VALUES(?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,statement_timestamp())",id,s.actor().tenantId(),propertyId,r.templateId(),r.templateVersion(),r.locationId(),s.actor().id(),write(normalized),snapshot,mode,r.cleaningTaskId(),r.cleaningRound(),r.patrolItemId());
+            evidence.link(s,id,normalizedResults);
             List<UUID> defects=new ArrayList<>();
-            for(Result result:r.results())if(!result.passed()){
-                if(result.note()==null||result.note().isBlank())throw ApiException.invalid("不合格项目需要填写具体问题");
+            for(Result result:normalizedResults)if("FAIL".equals(result.outcome())){
                 var question=questions.stream().filter(q->q.get("key").equals(result.key())).findFirst().orElseThrow();
                 String title=question.get("label").toString();
                 String priority=Objects.toString(question.get("failurePriority"),"HIGH");
@@ -90,6 +98,7 @@ class InspectionController {
         if(!"REVIEW".equals(inspection.get("status")))throw ApiException.conflict("该检查已复核");
         Long unresolved=db.queryForObject("SELECT count(*) FROM findings WHERE tenant_id=? AND property_id=? AND inspection_id=? AND status<>'RESOLVED'",Long.class,s.actor().tenantId(),propertyId,id);
         if(unresolved!=null&&unresolved>0)throw ApiException.conflict("仍有未消除问题，请先完成整改与验收");
+        if(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM inspections i,jsonb_array_elements(i.results) r WHERE i.tenant_id=? AND i.property_id=? AND i.id=? AND r->>'outcome' IN ('NOT_CHECKABLE','NOT_APPLICABLE'))",Boolean.class,s.actor().tenantId(),propertyId,id)))throw ApiException.conflict("检查含不可检查或不适用项目，不能独立复核为通过，请重新检查或按现场规则处理");
         evidence.requireIntact(s,id);
         db.update("UPDATE inspections SET status='ACCEPTED',reviewed_by=?,review_note=?,reviewed_at=now() WHERE id=? AND tenant_id=? AND property_id=?",s.actor().id(),r.note().trim(),id,s.actor().tenantId(),propertyId);
         if(cleaningTask!=null)cleaning.bump((UUID)cleaningTask.get("id"));
