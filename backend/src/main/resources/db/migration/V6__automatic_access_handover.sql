@@ -1,0 +1,10 @@
+ALTER TABLE task_events ALTER COLUMN actor_id DROP NOT NULL;
+ALTER TABLE task_events ADD COLUMN executor text NOT NULL DEFAULT 'USER' CHECK(executor IN ('USER','SYSTEM'));
+ALTER TABLE task_events ADD CONSTRAINT task_event_executor_actor CHECK((executor='SYSTEM' AND actor_id IS NULL) OR (executor='USER' AND actor_id IS NOT NULL));
+ALTER TABLE audit_events ALTER COLUMN actor_id DROP NOT NULL;
+ALTER TABLE audit_events ADD COLUMN executor text NOT NULL DEFAULT 'USER' CHECK(executor IN ('USER','SYSTEM'));
+ALTER TABLE audit_events ADD CONSTRAINT audit_executor_actor CHECK((executor='SYSTEM' AND actor_id IS NULL) OR (executor='USER' AND actor_id IS NOT NULL));
+ALTER TABLE identity_audit ALTER COLUMN actor_id DROP NOT NULL;
+ALTER TABLE identity_audit ADD COLUMN executor text NOT NULL DEFAULT 'USER' CHECK(executor IN ('USER','SYSTEM'));
+ALTER TABLE identity_audit ADD CONSTRAINT identity_executor_actor CHECK((executor='SYSTEM' AND actor_id IS NULL) OR (executor='USER' AND actor_id IS NOT NULL));
+CREATE INDEX memberships_expiry ON memberships(valid_until) WHERE enabled AND valid_until IS NOT NULL;

@@ -1,0 +1,40 @@
+server:
+  address: ${OPS_BIND_ADDRESS:127.0.0.1}
+  port: ${OPS_PORT:8080}
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${OPS_COOKIE_SECURE:true}
+  error:
+    include-message: never
+spring:
+  datasource:
+    url: ${OPS_DB_URL:jdbc:postgresql://127.0.0.1:56439/hotel_ops}
+    username: ${OPS_DB_USER:hotel_ops}
+    password: ${OPS_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+  jackson:
+    time-zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
+  flyway:
+    enabled: true
+springdoc:
+  api-docs:
+    enabled: ${OPS_API_DOCS:false}
+  swagger-ui:
+    enabled: ${OPS_API_DOCS:false}
+ops:
+  storage: ${OPS_STORAGE:../.local/uploads}
+  demo-password: ${OPS_DEMO_PASSWORD:}
+  summary-ai:
+    endpoint: ${OPS_SUMMARY_AI_ENDPOINT:}
+    api-key: ${OPS_SUMMARY_AI_API_KEY:}
+    model: ${OPS_SUMMARY_AI_MODEL:}
+    timeout-seconds: ${OPS_SUMMARY_AI_TIMEOUT_SECONDS:8}
