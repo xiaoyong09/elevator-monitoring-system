@@ -11,7 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-@Component @Profile("dev")
+@Component @Profile("dev & !pilot & !bootstrap")
 class DevelopmentSeed implements ApplicationRunner {
     private final JdbcTemplate db;private final PasswordEncoder encoder;private final String password;
     DevelopmentSeed(JdbcTemplate db,PasswordEncoder encoder,@Value("${ops.demo-password}")String password){this.db=db;this.encoder=encoder;this.password=password;}

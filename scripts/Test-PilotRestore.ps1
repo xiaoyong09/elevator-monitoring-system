@@ -1,0 +1,43 @@
+param([string]$BackupDirectory)
+. (Join-Path $PSScriptRoot 'Pilot-Common.ps1')
+$opsConfig=Get-PilotConfiguration
+if(-not $BackupDirectory){$BackupDirectory=(Get-ChildItem (Join-Path $opsPilotDirectory 'backups') -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName}
+if(-not $BackupDirectory){throw 'A completed pilot backup is required.'}
+$opsBackup=(Resolve-Path -LiteralPath $BackupDirectory).Path
+$opsManifest=Get-Content (Join-Path $opsBackup 'backup.json') -Raw | ConvertFrom-Json
+if($opsManifest.schemaVersion -ne 1 -or -not $opsManifest.applicationStopped -or -not($opsManifest.files | Where-Object {$_.path -eq 'database.dump'})){throw 'Invalid or incomplete backup manifest.'}
+foreach($opsFile in $opsManifest.files){
+    $opsPath=[IO.Path]::GetFullPath((Join-Path $opsBackup $opsFile.path))
+    if(-not $opsPath.StartsWith($opsBackup+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Backup path escapes its directory.'}
+    if(-not(Test-Path -LiteralPath $opsPath -PathType Leaf) -or (Get-Item -LiteralPath $opsPath).Length -ne $opsFile.bytes -or (Get-FileHash -LiteralPath $opsPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $opsFile.sha256){throw 'Backup file is missing or changed.'}
+}
+$opsScratch='hotel_ops_pilot_restore_'+[Guid]::NewGuid().ToString('N')
+$opsStarted=[DateTime]::UtcNow
+$opsCreated=$false
+try {
+    Invoke-PilotSql $opsConfig ('CREATE DATABASE '+$opsScratch) 'postgres' | Out-Null
+    $opsCreated=$true
+    $env:PGPASSWORD=$opsConfig.ownerPassword
+    & (Join-Path $opsConfig.pgBin 'pg_restore.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U hotel_ops_owner --exit-on-error --no-owner -d $opsScratch (Join-Path $opsBackup 'database.dump')
+    if($LASTEXITCODE -ne 0){throw 'Pilot scratch restore failed.'}
+    foreach($opsTable in $opsManifest.counts.psobject.Properties){
+        if($opsTable.Name -notmatch '^[a-z_]+$'){throw 'Invalid backup table name.'}
+        $opsCount=[long](Invoke-PilotSql $opsConfig ('SELECT count(*) FROM '+$opsTable.Name) $opsScratch)
+        if($opsCount -ne [long]$opsTable.Value){throw "Restored table count mismatch: $($opsTable.Name)"}
+    }
+    $opsProblems=Invoke-PilotSql $opsConfig "SELECT (SELECT count(*) FROM stock_balances WHERE quantity<0)+(SELECT count(*) FROM findings f LEFT JOIN tasks t ON t.tenant_id=f.tenant_id AND t.property_id=f.property_id AND t.id=f.task_id WHERE t.id IS NULL)+(SELECT count(*) FROM installation_bootstrap b LEFT JOIN tenant_administrators a ON a.tenant_id=b.tenant_id AND a.user_id=b.admin_id WHERE a.user_id IS NULL)" $opsScratch
+    if($opsProblems.Trim() -ne '0'){throw 'Restored stock, task or initial identity integrity failed.'}
+    $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
+    $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
+    $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))
+    foreach($opsPhoto in $opsPhotos){
+        $opsPath=[IO.Path]::GetFullPath((Join-Path $opsUploadRoot $opsPhoto.storage_key))
+        if(-not $opsPath.StartsWith($opsUploadRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Restored photo path escapes storage.'}
+        if(-not(Test-Path -LiteralPath $opsPath -PathType Leaf) -or (Get-Item -LiteralPath $opsPath).Length -ne $opsPhoto.size_bytes -or (Get-FileHash -LiteralPath $opsPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $opsPhoto.sha256){throw 'Restored photo differs from its database evidence.'}
+    }
+    @{backup=$opsBackup;verifiedAt=[DateTime]::UtcNow.ToString('o');elapsedSeconds=([DateTime]::UtcNow-$opsStarted).TotalSeconds;tables=$opsManifest.counts;verifiedPhotoReferences=@($opsPhotos).Count;success=$true;scope='isolated-database-and-photo-integrity-only'} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $opsBackup 'restore-result.json') -Encoding utf8
+    Write-Host 'Pilot scratch restoration, table counts, business integrity and all referenced photos verified.'
+} finally {
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    if($opsCreated -and $opsScratch -match '^hotel_ops_pilot_restore_[a-f0-9]{32}$'){Invoke-PilotSql $opsConfig ('DROP DATABASE '+$opsScratch) 'postgres' | Out-Null}
+}

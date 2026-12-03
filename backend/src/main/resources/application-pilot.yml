@@ -1,0 +1,40 @@
+server:
+  address: ${OPS_BIND_ADDRESS:127.0.0.1}
+  port: ${OPS_PORT:8443}
+  ssl:
+    enabled: true
+    key-store: ${OPS_TLS_KEYSTORE}
+    key-store-password: ${OPS_TLS_PASSWORD}
+    key-store-type: PKCS12
+  servlet:
+    session:
+      cookie:
+        secure: true
+  tomcat:
+    basedir: ${OPS_RUNTIME_DIRECTORY}
+    accesslog:
+      enabled: true
+      directory: logs
+      pattern: '%h %t "%m %U %H" %s %b %D'
+logging:
+  file:
+    name: ${OPS_RUNTIME_DIRECTORY}/application.log
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+ops:
+  login-rate-limit-enabled: true

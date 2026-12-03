@@ -46,6 +46,7 @@ class OperationsIntegrationTest {
         String url=System.getenv("OPS_DB_URL");
         if(url==null||!url.endsWith("/hotel_ops_test"))throw new IllegalStateException("Run scripts/Test-Backend.ps1 against hotel_ops_test");
         r.add("server.servlet.session.cookie.secure",()->false);
+        r.add("ops.login-rate-limit-enabled",()->false);
         r.add("ops.membership-expiry-enabled",()->false);
         r.add("ops.notifications-worker-enabled",()->false);
         r.add("ops.maintenance-worker-enabled",()->false);
