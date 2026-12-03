@@ -18,11 +18,11 @@ try {
     $opsSourceRoot=$opsRoot
     $opsBuildRoot=Join-Path $opsSourceRoot ('.local/builds/'+[Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $opsBuildRoot | Out-Null
-    $opsArchive=Join-Path $opsBuildRoot 'source.tar'
-    & git archive --format=tar --output=$opsArchive $opsCommit
+    $opsArchive=Join-Path $opsBuildRoot 'source.zip'
+    & git archive --format=zip --output=$opsArchive $opsCommit
     if($LASTEXITCODE -ne 0){throw 'Committed source export failed.'}
-    & tar -xf $opsArchive -C $opsBuildRoot
-    if($LASTEXITCODE -ne 0){throw 'Committed source extraction failed.'}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($opsArchive,$opsBuildRoot,[Text.Encoding]::UTF8)
     $opsRoot=$opsBuildRoot
     Set-Location $opsRoot
     Push-Location (Join-Path $opsRoot 'frontend')
