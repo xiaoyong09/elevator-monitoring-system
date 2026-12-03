@@ -14,6 +14,17 @@ try {
     $opsDestination=[IO.Path]::GetFullPath($Destination)
     if(Test-Path -LiteralPath $opsDestination){throw 'Release destination already exists; previous artifacts will not be overwritten.'}
     New-Item -ItemType Directory -Path $opsDestination | Out-Null
+    # Build committed sources in a separate directory so npm ci cannot touch a running developer server.
+    $opsSourceRoot=$opsRoot
+    $opsBuildRoot=Join-Path $opsSourceRoot ('.local/builds/'+[Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $opsBuildRoot | Out-Null
+    $opsArchive=Join-Path $opsBuildRoot 'source.tar'
+    & git archive --format=tar --output=$opsArchive $opsCommit
+    if($LASTEXITCODE -ne 0){throw 'Committed source export failed.'}
+    & tar -xf $opsArchive -C $opsBuildRoot
+    if($LASTEXITCODE -ne 0){throw 'Committed source extraction failed.'}
+    $opsRoot=$opsBuildRoot
+    Set-Location $opsRoot
     Push-Location (Join-Path $opsRoot 'frontend')
     try {
         & npm ci *> (Join-Path $opsDestination 'npm-ci.log')
@@ -24,7 +35,7 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Frontend dependency audit failed.'}
     } finally {Pop-Location}
     & (Join-Path $PSScriptRoot 'Bootstrap-Tools.ps1')
-    $opsMaven=Join-Path $opsRoot ('.tools/apache-maven-3.9.11/bin/'+$(if($IsWindows){'mvn.cmd'}else{'mvn'}))
+    $opsMaven=Join-Path $opsSourceRoot ('.tools/apache-maven-3.9.11/bin/'+$(if($IsWindows){'mvn.cmd'}else{'mvn'}))
     if(-not $IsWindows){& chmod u+x $opsMaven}
     & $opsMaven -B -f backend/pom.xml -Prelease "-Dops.revision=$opsCommit" clean verify *> (Join-Path $opsDestination 'backend-verify.log')
     if($LASTEXITCODE -ne 0){throw 'Backend verification failed; inspect backend-verify.log.'}
@@ -32,7 +43,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $opsRoot 'backend/target/surefire-reports') -Destination (Join-Path $opsDestination 'test-reports') -Recurse
     New-Item -ItemType Directory -Path (Join-Path $opsDestination 'scripts') | Out-Null
     foreach($opsScript in @('Pilot-Common.ps1','Initialize-Pilot.ps1','Start-Pilot.ps1','Stop-Pilot.ps1','Backup-Pilot.ps1','Test-PilotRestore.ps1','Test-Release.ps1')){
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $opsScript) -Destination (Join-Path $opsDestination 'scripts')
+        Copy-Item -LiteralPath (Join-Path (Join-Path $opsRoot 'scripts') $opsScript) -Destination (Join-Path $opsDestination 'scripts')
     }
     Copy-Item -LiteralPath (Join-Path $opsRoot 'docs/首店试点部署与恢复手册.md') -Destination (Join-Path $opsDestination 'RUNBOOK.md')
     $opsMigrations=@(Get-ChildItem (Join-Path $opsRoot 'backend/src/main/resources/db/migration') -Filter '*.sql' | Sort-Object Name | ForEach-Object {@{file=$_.Name;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}})
