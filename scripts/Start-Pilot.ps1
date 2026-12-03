@@ -13,7 +13,12 @@ $opsCim=Get-CimInstance Win32_Process -Filter "ProcessId=$($opsProcess.Id)"
 $opsDeadline=[DateTime]::UtcNow.AddSeconds(45)
 do {
     if($opsProcess.HasExited){throw 'Pilot exited; inspect .local/pilot/runtime/application.log.'}
-    try {$opsHealth=Invoke-RestMethod "https://localhost:$($opsConfig.httpsPort)/actuator/health/readiness" -SkipCertificateCheck -TimeoutSec 2;if($opsHealth.status -eq 'UP'){Write-Host "Pilot ready at https://localhost:$($opsConfig.httpsPort) (PID $($opsProcess.Id)).";return}}catch{}
+    try {
+        $opsResponse=Invoke-WebRequest "https://127.0.0.1:$($opsConfig.httpsPort)/actuator/health/readiness" -SkipCertificateCheck -NoProxy -TimeoutSec 2
+        $opsHealthText=if($opsResponse.Content -is [byte[]]){[Text.Encoding]::UTF8.GetString($opsResponse.Content)}else{[string]$opsResponse.Content}
+        $opsHealth=$opsHealthText | ConvertFrom-Json
+        if($opsHealth.status -eq 'UP'){Write-Host "Pilot ready at https://localhost:$($opsConfig.httpsPort) (PID $($opsProcess.Id)).";return}
+    }catch{$opsLastHealthError=$_.Exception.Message}
     Start-Sleep -Milliseconds 500
 }while([DateTime]::UtcNow -lt $opsDeadline)
-throw 'Pilot startup readiness timed out; inspect logs before retrying.'
+throw "Pilot startup readiness timed out: $opsLastHealthError; inspect logs before retrying."
