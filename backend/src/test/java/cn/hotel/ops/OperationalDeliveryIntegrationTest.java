@@ -215,9 +215,9 @@ class OperationalDeliveryIntegrationTest {
     }
     @Test void inspectionReceiptsDenyRevokedMembershipAndReassignedCleaningTask()throws Exception{
         UUID standard=f.cleaningTemplate(),task=f.cleaningConfigured(standard);f.staff.post(f.cleaningPath(task)+"/start",Map.of("version",f.cleaningVersion(task)),200);String key=UUID.randomUUID().toString();
-        f.staff.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SELF",true),key,200);
+        var body=f.cleaningCheck(task,standard,"SELF",true);f.staff.post(f.path("/inspections"),body,key,200);
         inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,200);
-        db.update("UPDATE tasks SET assignee_id=? WHERE id=?",f.supervisorId,task);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,404);
+        db.update("UPDATE tasks SET assignee_id=? WHERE id=?",f.supervisorId,task);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,404);f.staff.post(f.path("/inspections"),body,key,404);
         db.update("UPDATE memberships SET enabled=false WHERE property_id=? AND user_id=?",f.site,f.staffId);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,403);
     }
     @Test void inspectionExpectedActorMismatchPreventsSubmissionReviewAndCancellation()throws Exception{

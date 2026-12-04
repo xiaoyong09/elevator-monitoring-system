@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/properties/{propertyId}")
 class InspectionController {
-    private final Access access;private final JdbcTemplate db;private final Idempotency idem;private final Journal journal;private final ObjectMapper json;private final TaskService tasks;private final InspectionScope scopes;private final CleaningWorkflow cleaning;private final CleaningEvidence evidence;private final PatrolWorkflow patrol;
-    InspectionController(Access a,JdbcTemplate d,Idempotency i,Journal j,ObjectMapper o,TaskService t,InspectionScope scopes,CleaningWorkflow cleaning,CleaningEvidence evidence,PatrolWorkflow patrol){access=a;db=d;idem=i;journal=j;json=o;tasks=t;this.scopes=scopes;this.cleaning=cleaning;this.evidence=evidence;this.patrol=patrol;}
+    private final Access access;private final JdbcTemplate db;private final Idempotency idem;private final Journal journal;private final ObjectMapper json;private final TaskService tasks;private final InspectionScope scopes;private final CleaningWorkflow cleaning;private final CleaningEvidence evidence;private final PatrolWorkflow patrol;private final InspectionCommandAccess commands;
+    InspectionController(Access a,JdbcTemplate d,Idempotency i,Journal j,ObjectMapper o,TaskService t,InspectionScope scopes,CleaningWorkflow cleaning,CleaningEvidence evidence,PatrolWorkflow patrol,InspectionCommandAccess commands){access=a;db=d;idem=i;journal=j;json=o;tasks=t;this.scopes=scopes;this.cleaning=cleaning;this.evidence=evidence;this.patrol=patrol;this.commands=commands;}
     record Result(@NotBlank String key,Boolean passed,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=40) String outcome,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=2000) String reason,@Size(max=2000) String note,@JsonInclude(JsonInclude.Include.NON_NULL) @Size(max=3) List<@NotNull UUID> photoIds){}
     record Submit(@NotNull UUID templateId,@Min(1) int templateVersion,@NotNull UUID locationId,@NotEmpty @Size(max=50) List<@NotNull @Valid Result> results,String mode,@JsonInclude(JsonInclude.Include.NON_NULL) UUID cleaningTaskId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(1) Integer cleaningRound,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer cleaningTaskVersion,@JsonInclude(JsonInclude.Include.NON_NULL) UUID patrolItemId,@JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) Integer patrolItemVersion){}
     record Review(@NotBlank @Size(max=2000) String note){}
@@ -33,6 +33,7 @@ class InspectionController {
         if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);
         if(r.patrolItemId()!=null)s.requireManager();
+        commands.receiptVisible(s,idem.operationReceipt(s,"INSPECTION_SUBMIT",key));
         return idem.execute(s,"INSPECTION_SUBMIT",key,r,()->{
             cleaning.lockLocation(s,r.locationId());
             if(r.patrolItemId()!=null&&r.cleaningTaskId()!=null)throw ApiException.invalid("检查只能关联一个执行来源");
@@ -91,7 +92,7 @@ class InspectionController {
     }
     @PostMapping("/inspections/{id}/review") @Transactional Map<String,Object> review(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody Review r){
         if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
-        var s=access.scope(propertyId);s.requireManager();
+        var s=access.scope(propertyId);s.requireManager();commands.visible(s,id);
         return idem.execute(s,"INSPECTION_REVIEW_"+id,key,r,()->{
         var cleaningTask=cleaning.inspectionTask(s,id);
         var inspection=access.one("SELECT * FROM inspections WHERE tenant_id=? AND property_id=? AND id=? FOR UPDATE",s.actor().tenantId(),propertyId,id);
