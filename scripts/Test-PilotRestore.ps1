@@ -58,6 +58,11 @@ try {
         if($opsOmittedProblems.Trim() -ne '0'){throw 'Restored omitted stock postings, shortage or immutable audit differ.'}
         Write-Host 'Verified omitted placements retain exact stock and shortage linkage without rewriting original receipts.'
     }
+    if($opsManifest.counts.psobject.Properties.Name -contains 'material_omitted_reversals'){
+        $opsOmittedReversalProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw) $opsScratch
+        if($opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting corrections or count-aware stock treatment differ.'}
+        Write-Host 'Omitted posting corrections, restored shortages and count-aware stock adjustments verified.'
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))

@@ -20,7 +20,7 @@ class MaterialOmittedPostingController {
     private void actor(Access.Scope s,UUID actor){if(!s.actor().id().equals(actor))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");}
     @GetMapping @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     Map<String,Object> list(@PathVariable UUID propertyId,@RequestParam UUID caseId,@RequestParam(defaultValue="0")int page){var s=scope(propertyId);caseRow(s,caseId);if(page<0||page>10000)throw ApiException.invalid("请核对页码");
-        var rows=db.queryForList("SELECT p.*,u.display_name AS requester_name,a.display_name AS decider_name FROM material_omitted_postings p JOIN app_users u ON u.id=p.requested_by LEFT JOIN app_users a ON a.id=p.decided_by WHERE p.tenant_id=? AND p.property_id=? AND p.case_id=? ORDER BY p.requested_at DESC,p.id DESC LIMIT 20 OFFSET ?",s.actor().tenantId(),propertyId,caseId,page*20);
+        var rows=db.queryForList("SELECT p.*,material_omitted_effective(p.id) AS effective_quantity,u.display_name AS requester_name,a.display_name AS decider_name FROM material_omitted_postings p JOIN app_users u ON u.id=p.requested_by LEFT JOIN app_users a ON a.id=p.decided_by WHERE p.tenant_id=? AND p.property_id=? AND p.case_id=? ORDER BY p.requested_at DESC,p.id DESC LIMIT 20 OFFSET ?",s.actor().tenantId(),propertyId,caseId,page*20);
         for(var row:rows){row.put("source",json.read(row.remove("source_content").toString()));row.put("canDecide",independent(s,row)&&"REVIEW".equals(row.get("status")));}
         return Map.of("records",rows,"total",db.queryForObject("SELECT count(*) FROM material_omitted_postings WHERE case_id=?",Long.class,caseId),"actorId",s.actor().id(),"pageSize",20);
     }

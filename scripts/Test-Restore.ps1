@@ -1,4 +1,5 @@
 $ErrorActionPreference='Stop'
+$opsOmittedReversalTable='f'
 $opsRoot=Split-Path -Parent $PSScriptRoot
 $opsBackupRoot=Join-Path $opsRoot '.local/backups'
 $opsBackup=Get-ChildItem -LiteralPath $opsBackupRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
@@ -807,6 +808,11 @@ SELECT
  +(SELECT CASE WHEN (SELECT count(*) FROM audit_events WHERE action LIKE 'SUPPLY_PLACEMENT_REVERSAL_%' OR action='STOCK_SUPPLY_REVERSAL')=(SELECT count(*) FROM outbox WHERE event_type LIKE 'SUPPLY_PLACEMENT_REVERSAL_%' OR event_type='STOCK_SUPPLY_REVERSAL') THEN 0 ELSE 1 END)
  +(SELECT CASE WHEN count(*)=4 THEN 0 ELSE 1 END FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('supply_placement_reversal_frozen','supply_reversal_stock_integrity','supply_reversal_evidence','supply_reversal_stock_frozen'));
 "@
+        $opsOmittedReversalTable=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regclass('public.material_omitted_reversals') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Could not detect restored omitted correction support'}
+        if($opsOmittedReversalTable.Trim() -eq 't'){
+            $opsPlacementSql=$opsPlacementSql.Replace("OR m.reversed_quantity<>COALESCE((SELECT sum(c.quantity)","OR m.reversed_quantity<>COALESCE((SELECT sum(r.quantity) FROM material_omitted_reversals r JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.movement_id=m.id AND r.status='APPROVED'),0)+COALESCE((SELECT sum(c.quantity)")
+        }
         $opsPlacementProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsPlacementSql
         if($LASTEXITCODE -ne 0 -or $opsPlacementProblems.Trim() -ne '0'){throw 'Restored placement reversals, original-store credits, effective shortages or original-period consumption evidence is inconsistent'}
         Write-Host 'Placement reversals retain immutable originals, independent approval, exact original-store/reference-price credits, effective shortages, net consumption, frozen acceptance and audit/outbox.'
@@ -893,6 +899,12 @@ SELECT
         $opsOmittedProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedSql
         if($LASTEXITCODE -ne 0 -or $opsOmittedProblems.Trim() -ne '0'){throw 'Restored omitted stock posting or shortage evidence differs'}
         Write-Host 'Verified omitted placements retain exact stock and shortage linkage without rewriting original receipts.'
+    }
+    if($opsOmittedReversalTable.Trim() -eq 't'){
+        $opsOmittedReversalSql=Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw
+        $opsOmittedReversalProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedReversalSql
+        if($LASTEXITCODE -ne 0 -or $opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting correction evidence differs'}
+        Write-Host 'Omitted posting corrections, restored shortages and count-aware stock adjustments verified.'
     }
     Write-Host 'Independent snapshot reviews remain bound to original hashes; named sharing retains approved review, owner, deadline and audit history.'
 }finally{
