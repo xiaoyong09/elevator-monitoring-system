@@ -886,6 +886,14 @@ SELECT
             Write-Host 'Two-sided count-linked return facts verified without duplicate stock adjustments.'
         }
     }
+    $opsOmittedTable=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regclass('public.material_omitted_postings') IS NOT NULL"
+    if($LASTEXITCODE -ne 0){throw 'Could not detect omitted posting table'}
+    if($opsOmittedTable.Trim() -eq 't'){
+        $opsOmittedSql=Get-Content (Join-Path $PSScriptRoot 'Omitted-Posting-Integrity.sql') -Raw
+        $opsOmittedProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedSql
+        if($LASTEXITCODE -ne 0 -or $opsOmittedProblems.Trim() -ne '0'){throw 'Restored omitted stock posting or shortage evidence differs'}
+        Write-Host 'Verified omitted placements retain exact stock and shortage linkage without rewriting original receipts.'
+    }
     Write-Host 'Independent snapshot reviews remain bound to original hashes; named sharing retains approved review, owner, deadline and audit history.'
 }finally{
     # Never drop the source or test database; this name is generated in this invocation only.
