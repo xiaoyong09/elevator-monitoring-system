@@ -12,8 +12,12 @@ WHERE (p.posting_mode='DIRECT' AND p.source_content::jsonb ? 'countLinked') OR
   OR credit.tenant_id<>p.tenant_id OR credit.property_id<>p.property_id OR credit.item_id<>original.item_id OR credit.location_id<>original.from_location_id
   OR debit.status<>'APPROVED' OR credit.status<>'APPROVED' OR debit.counted_at<original.created_at OR credit.counted_at<original.created_at
   OR debit.approved_at<original.created_at OR credit.approved_at<original.created_at
-  OR ((p.source_content::jsonb->'debitCount')-'counterName'-'approverName') IS DISTINCT FROM (material_return_count_snapshot(debit.id)-'counterName'-'approverName')
-  OR ((p.source_content::jsonb->'creditCount')-'counterName'-'approverName') IS DISTINCT FROM (material_return_count_snapshot(credit.id)-'counterName'-'approverName')
+  OR ((p.source_content::jsonb->'debitCount')-'counterName'-'approverName'-'countedAt'-'approvedAt') IS DISTINCT FROM (material_return_count_snapshot(debit.id)-'counterName'-'approverName'-'countedAt'-'approvedAt')
+  OR ((p.source_content::jsonb->'creditCount')-'counterName'-'approverName'-'countedAt'-'approvedAt') IS DISTINCT FROM (material_return_count_snapshot(credit.id)-'counterName'-'approverName'-'countedAt'-'approvedAt')
+  OR (p.source_content::jsonb->'debitCount'->>'countedAt')::timestamptz IS DISTINCT FROM debit.counted_at
+  OR (p.source_content::jsonb->'debitCount'->>'approvedAt')::timestamptz IS DISTINCT FROM debit.approved_at
+  OR (p.source_content::jsonb->'creditCount'->>'countedAt')::timestamptz IS DISTINCT FROM credit.counted_at
+  OR (p.source_content::jsonb->'creditCount'->>'approvedAt')::timestamptz IS DISTINCT FROM credit.approved_at
   OR (p.status IN ('POSTED','REJECTED') AND p.decided_by IN (debit.counter_id,debit.approved_by,credit.counter_id,credit.approved_by))
   OR (p.status='POSTED' AND (SELECT count(*) FROM audit_events a WHERE a.object_id=p.id AND a.action='MATERIAL_RETURN_POSTED'
     AND a.actor_id=p.decided_by AND a.details->>'sourceSha256'=p.source_sha256 AND a.details->>'movementId'='NONE'
