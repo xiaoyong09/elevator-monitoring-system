@@ -43,6 +43,11 @@ try {
         if($opsServiceProblems.Trim() -ne '0'){throw 'Restored service exceptions, counted supply corrections or shadow facts differ.'}
         Write-Host 'Service exceptions, counted corrections without double credit, supply receipts and shadow-only facts verified.'
     }
+    if($opsManifest.counts.psobject.Properties.Name -contains 'material_return_postings'){
+        $opsReturnFollowup=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Return-Followup-Integrity.sql') -Raw) $opsScratch
+        if($opsReturnFollowup.Trim() -ne '0'){throw 'Restored return postings or service contact history differ.'}
+        Write-Host 'Original-return postings, effective return limits, service contact and reassignment history verified.'
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))

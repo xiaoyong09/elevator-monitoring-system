@@ -29,7 +29,7 @@ class CleaningServiceExceptionController {
         String where=" WHERE e.tenant_id=? AND e.property_id=? AND e.status='OPEN' AND (? OR e.responsible_id=? OR e.escalation_id=? OR t.assignee_id=?)";
         Object[] args={s.actor().tenantId(),propertyId,s.manager(),s.actor().id(),s.actor().id(),s.actor().id()};
         var params=new ArrayList<>(Arrays.asList(args));params.add(page*20);
-        return Map.of("records",db.queryForList(select()+where+" ORDER BY e.followup_at,e.id LIMIT 20 OFFSET ?",params.toArray()),"total",db.queryForObject("SELECT count(*) FROM cleaning_service_exceptions e JOIN tasks t ON t.id=e.task_id"+where,Long.class,args),"pageSize",20);
+        return Map.of("records",db.queryForList(select()+where+" ORDER BY e.followup_at,e.id LIMIT 20 OFFSET ?",params.toArray()),"total",db.queryForObject("SELECT count(*) FROM cleaning_service_exception_current e JOIN tasks t ON t.id=e.task_id"+where,Long.class,args),"pageSize",20);
     }
     @PostMapping("/tasks/{taskId}/cleaning/service-exceptions") @Transactional
     Map<String,Object> report(@PathVariable UUID propertyId,@PathVariable UUID taskId,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expected,@Valid @RequestBody Report r){
@@ -64,6 +64,6 @@ class CleaningServiceExceptionController {
             cleaning.bump(taskId);journal.record(s,id,"CLEANING_SERVICE_EXCEPTION_RESOLVED",Map.of("taskId",taskId,"note",r.note().trim(),"freshRoundRequired",true));return Map.of("id",id,"status","RESOLVED","version",1);
         });
     }
-    private String select(){return "SELECT e.*,t.title,t.location_id,l.name AS location_name,u.display_name AS responsible_name,x.display_name AS escalation_name,r.display_name AS reporter_name,(e.status='OPEN' AND e.followup_at<=now()) AS followup_due,(e.status='OPEN' AND e.escalation_at<=now()) AS escalation_due FROM cleaning_service_exceptions e JOIN tasks t ON t.id=e.task_id JOIN locations l ON l.id=t.location_id JOIN app_users u ON u.id=e.responsible_id JOIN app_users x ON x.id=e.escalation_id JOIN app_users r ON r.id=e.reported_by";}
+    private String select(){return "SELECT e.*,t.title,t.location_id,l.name AS location_name,u.display_name AS responsible_name,x.display_name AS escalation_name,r.display_name AS reporter_name,(e.status='OPEN' AND e.followup_at<=now()) AS followup_due,(e.status='OPEN' AND e.escalation_at<=now()) AS escalation_due FROM cleaning_service_exception_current e JOIN tasks t ON t.id=e.task_id JOIN locations l ON l.id=t.location_id JOIN app_users u ON u.id=e.responsible_id JOIN app_users x ON x.id=e.escalation_id JOIN app_users r ON r.id=e.reported_by";}
     private void actor(Access.Scope s,UUID expected){if(expected!=null&&!expected.equals(s.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");}
 }

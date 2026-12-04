@@ -54,7 +54,7 @@ class StockService {
             if("RETURN".equals(r.kind())){
                 var original=access.one("SELECT * FROM stock_movements WHERE tenant_id=? AND property_id=? AND id=? FOR UPDATE",s.actor().tenantId(),propertyId,r.sourceMovementId());
                 if(!"TRANSFER".equals(original.get("kind"))||!r.itemId().equals(original.get("item_id"))||!r.fromLocationId().equals(original.get("to_location_id"))||!r.toLocationId().equals(original.get("from_location_id")))throw ApiException.invalid("退库须使用原调拨相同物料并沿原路径反向退回");
-                BigDecimal returned=db.queryForObject("SELECT COALESCE(sum(quantity),0) FROM stock_movements WHERE source_movement_id=? AND kind='RETURN'",BigDecimal.class,r.sourceMovementId());
+                BigDecimal returned=db.queryForObject("SELECT stock_transfer_returned(?)",BigDecimal.class,r.sourceMovementId());
                 if(returned.add(quantity).compareTo((BigDecimal)original.get("quantity"))>0)throw ApiException.conflict("累计退库超过原调拨数量，未产生变化");
                 price=original.get("reference_unit_price");
             }

@@ -28,7 +28,7 @@ class StockControlController {
     }
     @GetMapping("/stock-return-sources") List<Map<String,Object>> returns(@PathVariable UUID propertyId){
         var s=access.scope(propertyId);s.requireStock();
-        return db.queryForList("SELECT m.id,m.item_id,m.from_location_id,m.to_location_id,m.quantity,m.created_at,i.name AS item_name,i.unit,a.name AS from_name,b.name AS to_name,COALESCE((SELECT sum(r.quantity) FROM stock_movements r WHERE r.source_movement_id=m.id),0) AS returned_quantity FROM stock_movements m JOIN items i ON i.id=m.item_id JOIN locations a ON a.id=m.from_location_id JOIN locations b ON b.id=m.to_location_id WHERE m.tenant_id=? AND m.property_id=? AND m.kind='TRANSFER' ORDER BY m.created_at DESC,m.id LIMIT 200",s.actor().tenantId(),propertyId);
+        return db.queryForList("SELECT m.id,m.item_id,m.from_location_id,m.to_location_id,m.quantity,m.created_at,i.name AS item_name,i.unit,a.name AS from_name,b.name AS to_name,stock_transfer_returned(m.id) AS returned_quantity,COALESCE((SELECT sum(r.quantity) FROM stock_movements r WHERE r.source_movement_id=m.id AND r.kind='RETURN'),0) AS recorded_returned_quantity FROM stock_movements m JOIN items i ON i.id=m.item_id JOIN locations a ON a.id=m.from_location_id JOIN locations b ON b.id=m.to_location_id WHERE m.tenant_id=? AND m.property_id=? AND m.kind='TRANSFER' ORDER BY m.created_at DESC,m.id LIMIT 200",s.actor().tenantId(),propertyId);
     }
     @GetMapping("/stock-counts") Map<String,Object> list(@PathVariable UUID propertyId){
         var s=access.scope(propertyId);s.requireStock();

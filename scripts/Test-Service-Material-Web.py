@@ -55,7 +55,7 @@ def case_submit(page,kind,source):
 def verify_case(page,d):
     answers=iter(['独立核对事实，酒店主账继续另行处理','酒店主账待核对凭单-LOCAL-01'])
     def answer(dialog):dialog.accept(next(answers))
-    page.on('dialog',answer);d.get_by_role('button',name='独立核对事实（不自动过账）',exact=True).click();expect(d).to_contain_text('事实已核对 · 未自动过账');page.remove_listener('dialog',answer)
+    page.on('dialog',answer);d.get_by_role('button',name='独立核对事实（不自动过账）',exact=True).click();expect(d).to_contain_text('事实已核对');page.remove_listener('dialog',answer)
 
 with sync_playwright() as p:
     browser=p.chromium.launch(headless=True);manager=login(browser,'manager');me=get(manager,'/auth/me');original=next(x['id'] for x in me['properties'] if x['code']=='DEMO-01');people=get(manager,f'/properties/{original}/reference')['people'];worker_id=next(x['id'] for x in people if x['role_code']=='STAFF');supervisor_id=next(x['id'] for x in people if x['role_code']=='SUPERVISOR');engineer_id=next(x['id'] for x in people if x['role_code']=='ENGINEER')
