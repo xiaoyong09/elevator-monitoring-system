@@ -36,7 +36,7 @@ class CleaningController {
         if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);cleaning.task(s,id,false);
         return idem.execute(s,"CLEANING_START_"+id,key,r,()->{
-            var t=cleaning.task(s,id,true);cleaning.version(t,r.version());var j=cleaning.required(s,t);
+            var t=cleaning.task(s,id,true);cleaning.version(t,r.version());var j=cleaning.required(s,t);cleaning.requireServiceAvailable(s,t);
             if(!s.actor().id().equals(t.get("assignee_id")))throw ApiException.forbidden();
             if(!Set.of("IN_PROGRESS","REWORK").contains(t.get("status")))throw ApiException.conflict("请先接单或恢复清洁处理");
             cleaning.requireSelfScope(s,t,j);

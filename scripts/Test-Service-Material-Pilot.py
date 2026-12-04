@@ -1,0 +1,59 @@
+"""Packaged loopback HTTPS only: recovery, guest service exception and shadow correction evidence."""
+import json
+from pathlib import Path
+from uuid import uuid4
+from datetime import datetime,timedelta,timezone
+from playwright.sync_api import sync_playwright,expect
+
+ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'output/playwright';OUT.mkdir(parents=True,exist_ok=True)
+config=json.loads((ROOT/'.local/pilot/configuration.json').read_text(encoding='utf-8-sig'))
+assert config['tenantName']=='首店试点组织（待实施核对）' and config['storeName']=='首店试点门店（空白）'
+BASE=f"https://localhost:{config['httpsPort']}";suffix=uuid4().hex[:8];checks=[];errors=[];captured=[]
+def get(actor,path,status=200):
+    r=actor.request.get(BASE+'/api'+path);assert r.status==status,f'{path}: {r.status} {r.text()[:150]}';return r.json()
+def post(actor,path,body,status=200,key=None):
+    token=get(actor,'/auth/csrf');r=actor.request.post(BASE+'/api'+path,data=body,headers={token['header']:token['token'],'Idempotency-Key':key or str(uuid4())});assert r.status==status,f'{path}: {r.status} {r.text()[:150]}';return r.json()
+def login(browser,name,password,mobile=False):
+    ctx=browser.new_context(ignore_https_errors=True,viewport={'width':390,'height':844} if mobile else {'width':1440,'height':1000});page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));token=get(page,'/auth/csrf');r=page.request.post(BASE+'/api/auth/login',form={'username':name,'password':password},headers={token['header']:token['token']});assert r.status==200;return page
+def open_task(page,title):
+    page.goto(BASE);page.wait_for_load_state('networkidle');page.locator('nav').get_by_role('button',name='任务与客需',exact=True).click();page.get_by_role('button',name='全部',exact=True).click();page.get_by_label('搜索任务',exact=True).fill(title);page.get_by_role('button',name=title,exact=True).click();return page.get_by_role('dialog')
+def panel(page):return page.get_by_role('region',name='补物操作结果待核对',exact=True).last
+def lose(page,path,button):
+    target=BASE+'/api'+path
+    def handler(route):
+        if route.request.method=='POST':captured.append({'key':route.request.header_value('idempotency-key'),'body':route.request.post_data_json});route.fetch();route.abort('failed')
+        else:route.continue_()
+    page.route(target,handler)
+    with page.expect_event('requestfailed',predicate=lambda r:r.url==target and r.method=='POST'):button.click()
+    expect(panel(page)).to_be_visible();page.unroute(target)
+def version(task):return get(manager,base+f'/tasks/{task}')['version']
+def supply(task):return get(manager,base+f'/tasks/{task}/cleaning/supplies')
+def balance():return next(x['quantity'] for x in get(manager,base+'/stock')['balances'] if x['item_id']==item and x['location_id']==cart)
+def create(title):
+    room=post(manager,base+'/catalog/locations',{'name':title,'kind':'ROOM'})['id'];task=post(manager,base+'/tasks',{'locationId':room,'title':title,'description':'合成打包验收，不代表真实酒店房间','category':'CLEANING','priority':'NORMAL','dueAt':(datetime.now(timezone.utc)+timedelta(hours=3)).isoformat()})['id'];post(manager,base+f'/tasks/{task}/cleaning',{'version':0,'cleaningType':'CHECKOUT','sourceReference':'本机前台合成来源','selfTemplateId':standard,'spotTemplateId':standard});post(manager,base+f'/tasks/{task}/transitions',{'version':version(task),'action':'ASSIGN','assigneeId':uid,'note':'合成派工'});return task
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(headless=True);manager=login(browser,config['administrator'],config['administratorPassword']);me=get(manager,'/auth/me');assert not me['development'];store=next(x['id'] for x in me['properties'] if x['code']=='PILOT-01');base=f'/properties/{store}';grants=[]
+    try:
+        name='pilot.material.'+suffix;temporary='Initial_'+uuid4().hex;password='Changed_'+uuid4().hex;uid=post(manager,base+'/administration/users',{'username':name,'displayName':'本机补物恢复 '+suffix,'temporaryPassword':temporary,'role':'STAFF','note':'仅合成验收'})['id'];grants.append((uid,'STAFF'));worker=login(browser,name,temporary,True);post(worker,'/auth/password',{'currentPassword':temporary,'newPassword':password});worker.context.close();worker=login(browser,name,password,True)
+        other_name='pilot.material.review.'+suffix;other_temp='Initial_'+uuid4().hex;other_password='Changed_'+uuid4().hex;reviewer_id=post(manager,base+'/administration/users',{'username':other_name,'displayName':'本机独立核对 '+suffix,'temporaryPassword':other_temp,'role':'MANAGER','note':'仅合成独立核对'})['id'];grants.append((reviewer_id,'MANAGER'));reviewer=login(browser,other_name,other_temp);post(reviewer,'/auth/password',{'currentPassword':other_temp,'newPassword':other_password});reviewer.context.close();reviewer=login(browser,other_name,other_password)
+        cart=post(manager,base+'/catalog/locations',{'name':'本机恢复库位 '+suffix,'kind':'STORE'})['id'];item=post(manager,base+'/catalog/items',{'code':'SM-'+suffix,'name':'本机饮用水 '+suffix,'unit':'瓶','referencePrice':2,'minimumQuantity':0})['id'];post(manager,base+'/stock-movements',{'itemId':item,'toLocationId':cart,'kind':'RECEIPT','quantity':10,'note':'合成试点余额'})
+        standard=post(manager,base+'/catalog/templates',{'title':'本机服务补物标准 '+suffix,'kind':'QUALITY','items':[{'key':'surface','label':'可见表面','standard':'合成现场条件'}],'applicability':{'locationKinds':['ROOM'],'roles':['STAFF','MANAGER'],'modes':['SELF','SPOT']}})['id'];post(manager,base+f'/catalog/templates/{standard}/publish',{'editVersion':0,'note':'合成标准，酒店现场批准另验'})
+        title='本机补物恢复 '+suffix;task=create(title);post(manager,base+f'/tasks/{task}/cleaning/supplies/approve',{'version':version(task),'storeId':cart,'note':'合成免费客用品','items':[{'itemId':item,'suggestedQuantity':3,'requiredForAcceptance':False}]});post(worker,base+f'/tasks/{task}/cleaning/start',{'version':version(task)});d=open_task(worker,title);d.get_by_role('button',name='核对本次实际补物',exact=True).click();f=d.locator('.supply-confirm-form');f.get_by_label('本机饮用水 '+suffix+'实际补放数量',exact=True).fill('1');f.get_by_label('本机饮用水 '+suffix+'缺货待补数量',exact=True).fill('2');f.get_by_label('本机饮用水 '+suffix+'缺货或补物说明',exact=True).fill('合成现场数量');f.get_by_role('checkbox').check();lose(worker,base+f'/tasks/{task}/cleaning/supplies/initial',f.get_by_role('button',name='确认实际补物并扣账',exact=True));initial_key=captured[-1]['key'];worker.reload();worker.wait_for_load_state('networkidle');panel(worker).get_by_role('button',name='查询原补物操作结果',exact=True).click();expect(panel(worker)).to_have_count(0);assert balance()==9 and len(supply(task)['records'])==1
+        checks.append('Packaged HTTPS initial receipt recovers after response loss with one stock deduction')
+        d=open_task(worker,title);d.get_by_role('button',name='登记原缺货实际补送',exact=True).click();f=d.locator('.supply-confirm-form');f.get_by_label('本机饮用水 '+suffix+'实际补放数量',exact=True).fill('1');f.get_by_role('checkbox').check();lose(worker,base+f'/tasks/{task}/cleaning/supplies/supplement',f.get_by_role('button',name='确认原缺货补送并扣账',exact=True));supplement_key=captured[-1]['key'];worker.reload();worker.wait_for_load_state('networkidle');panel(worker).get_by_role('button',name='查询原补物操作结果',exact=True).click();expect(panel(worker)).to_have_count(0);assert balance()==8 and supply(task)['items'][0]['outstanding_quantity']==1
+        checks.append('Packaged supplement receipt recovers after refresh and retains the remaining original shortage')
+        exception_title='本机勿扰验收 '+suffix;exception_task=create(exception_title);e=post(worker,base+f'/tasks/{exception_task}/cleaning/service-exceptions',{'version':version(exception_task),'kind':'DO_NOT_DISTURB','reason':'合成住客勿扰，等待人工联系，不擅自进入','sourceReference':'本机前台合成联系单','followupAt':(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),'escalationAt':(datetime.now(timezone.utc)+timedelta(hours=2)).isoformat(),'responsibleId':reviewer_id,'escalationId':me['id']})['id'];post(worker,base+f'/tasks/{exception_task}/transitions',{'version':version(exception_task),'action':'RESUME','note':'未解除不得恢复'},409);d=open_task(worker,exception_title);expect(d.get_by_role('region',name='勿扰与拒绝服务',exact=True)).to_contain_text('待跟进');d.screenshot(path=str(OUT/'206-pilot-service-exception.png'));assert worker.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        post(manager,base+f'/tasks/{exception_task}/cleaning/service-exceptions/{e}/resolve',{'version':0,'note':'本机合成联系许可已核对，须新轮检查','confirmedContactAllowed':True});assert get(manager,base+f'/tasks/{exception_task}/cleaning')['job']['round_number']==2
+        checks.append('Packaged guest exception blocks work; management resolution requires a new round')
+        # The counter and approver are both excluded from deciding the linked correction.
+        count=post(manager,base+'/stock-counts',{'itemId':item,'locationId':cart})['id'];post(manager,base+f'/stock-counts/{count}/submit',{'version':0,'countedQuantity':9,'note':'合成后续实盘已重定余额'});post(reviewer,base+f'/stock-counts/{count}/approve',{'version':1,'note':'独立实盘核对'});third_name='pilot.material.third.'+suffix;third_temp='Initial_'+uuid4().hex;third_password='Changed_'+uuid4().hex;third_id=post(manager,base+'/administration/users',{'username':third_name,'displayName':'本机第三核对 '+suffix,'temporaryPassword':third_temp,'role':'MANAGER','note':'排除原实盘参与人'})['id'];grants.append((third_id,'MANAGER'));third=login(browser,third_name,third_temp);post(third,'/auth/password',{'currentPassword':third_temp,'newPassword':third_password});third.context.close();third=login(browser,third_name,third_password)
+        line=next(r for r in supply(task)['records'] if r['kind']=='INITIAL')['lines'][0]['id'];route=base+f'/tasks/{task}/cleaning/supply-placement-reversals';source=get(worker,route+f'/source/{line}?linkCount=true');correction=post(worker,route,{'receiptLineId':line,'sourceSha256':source['sourceSha256'],'quantity':1,'restoreMissing':0,'reason':'合成原补物多记','evidence':'关联原实盘，库存不重复恢复','confirmedNotIssued':True,'absorbedCountId':count})['id'];post(third,route+f'/{correction}/approve',{'version':0,'note':'独立核对原多记和实盘重定'});assert balance()==9 and supply(task)['items'][0]['placed_quantity']==1
+        checks.append('Packaged count-linked correction changes net placement while crediting zero additional stock')
+        plan=supply(task)['items'][0]['id'];cases=base+'/material-correction-cases';source=get(worker,cases+f'/source/OMITTED_PLACEMENT/{plan}');case=post(worker,cases,{'kind':'OMITTED_PLACEMENT','sourceId':plan,'sourceSha256':source['sourceSha256'],'quantity':1,'actualAt':(datetime.now(timezone.utc)-timedelta(hours=1)).isoformat(),'reason':'合成补物事实漏记','evidence':'原凭单与主账待核对','confirmedShadowOnly':True})['id'];post(manager,cases+f'/{case}/verify',{'version':0,'note':'合成事实已核对，本站不自动过账','mainLedgerReference':'LOCAL-LEDGER-'+suffix});assert balance()==9
+        checks.append('Packaged shadow correction retains actual time and main-ledger reference without stock posting')
+        (ROOT/'.local/pilot/service-material-objects.json').write_text(json.dumps({'store':store,'task':task,'exceptionTask':exception_task,'exception':e,'correction':correction,'case':case,'item':item,'cart':cart,'count':count,'initialKey':initial_key,'supplementKey':supplement_key,'balance':9}),encoding='utf-8');assert not errors,errors
+    finally:
+        for actor,role in reversed(grants):post(manager,base+f'/administration/members/{actor}',{'version':0,'role':role,'enabled':False,'note':'本机合成验收完成，撤销临时岗位'})
+    checks.append('All temporary pilot memberships are revoked and original administrator remains unchanged')
+    (OUT/'pilot-service-material-result.json').write_text(json.dumps({'passed':len(checks),'checks':checks,'pageErrors':errors,'scope':'labelled loopback HTTPS only'},ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'passed':len(checks),'pageErrors':errors},ensure_ascii=False));browser.close()

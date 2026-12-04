@@ -24,10 +24,10 @@ export function useLoad<T>(path:string|null,revision=0){
 // Retain a request key when the same form is retried after a connection failure.
 export function useMutation(){
   const pending=useRef<{signature:string;key:string}|null>(null);
-  return async <T,>(path:string,body:unknown):Promise<T> => {
+  return async <T,>(path:string,body:unknown,expectedActor?:string):Promise<T> => {
     const signature=path+JSON.stringify(body);
     if(pending.current?.signature!==signature)pending.current={signature,key:crypto.randomUUID()};
-    const result=await api<T>(path,{method:'POST',headers:{'Idempotency-Key':pending.current.key},body:JSON.stringify(body)});
+    const result=await api<T>(path,{method:'POST',headers:{'Idempotency-Key':pending.current.key,...(expectedActor?{'X-Expected-Actor':expectedActor}:{})},body:JSON.stringify(body)});
     pending.current=null;return result;
   };
 }

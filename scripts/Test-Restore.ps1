@@ -783,7 +783,7 @@ SELECT
   OR (c.source_content::jsonb->>'originalMovementId')::uuid<>original.id OR (c.source_content::jsonb->>'originalQuantity')::integer<>l.placed_quantity
   OR c.quantity>(c.source_content::jsonb->>'effectiveQuantity')::integer OR (r.kind='SUPPLEMENT' AND c.restore_missing<>0)
   OR (c.status IN ('APPROVED','REJECTED') AND c.decided_by IN (c.requested_by,r.actor_id))
-  OR (c.status='APPROVED' AND (m.id IS NULL OR m.kind<>'SUPPLY_REVERSAL' OR m.quantity<>c.quantity OR m.item_id<>original.item_id
+  OR (c.status='APPROVED' AND COALESCE((to_jsonb(c)->>'absorbed_quantity')::integer,0)=0 AND (m.id IS NULL OR m.kind<>'SUPPLY_REVERSAL' OR m.quantity<>c.quantity OR m.item_id<>original.item_id
     OR m.tenant_id<>c.tenant_id OR m.property_id<>c.property_id OR m.actor_id<>c.decided_by OR m.from_location_id IS NOT NULL
     OR m.to_location_id IS DISTINCT FROM original.from_location_id OR m.reference_unit_price IS DISTINCT FROM original.reference_unit_price
     OR m.entered_unit IS DISTINCT FROM original.entered_unit OR c.missing_base_revision<>(c.source_content::jsonb->>'missingRevision')::integer
@@ -799,7 +799,7 @@ SELECT
  +(SELECT count(*) FROM cleaning_jobs j CROSS JOIN LATERAL jsonb_array_elements(j.acceptance_snapshot->'placementReversals') saved WHERE NOT EXISTS(
   SELECT 1 FROM cleaning_supply_placement_reversals c WHERE c.id=(saved->>'id')::uuid AND c.task_id=j.task_id AND c.status='APPROVED'
    AND c.receipt_line_id=(saved->>'receipt_line_id')::uuid AND c.quantity=(saved->>'quantity')::integer AND c.restore_missing=(saved->>'restore_missing')::integer
-   AND c.source_sha256=saved->>'source_sha256' AND c.stock_movement_id=(saved->>'stock_movement_id')::uuid))
+   AND c.source_sha256=saved->>'source_sha256' AND c.stock_movement_id IS NOT DISTINCT FROM (saved->>'stock_movement_id')::uuid))
  +(SELECT count(*) FROM (SELECT tenant_id,property_id,object_id,action,details,count(*) FROM audit_events WHERE action IN ('SUPPLY_PLACEMENT_REVERSAL_REQUESTED','SUPPLY_PLACEMENT_REVERSAL_APPROVED','SUPPLY_PLACEMENT_REVERSAL_REJECTED','SUPPLY_PLACEMENT_REVERSAL_CANCELLED','STOCK_SUPPLY_REVERSAL') GROUP BY tenant_id,property_id,object_id,action,details
   EXCEPT SELECT tenant_id,property_id,object_id,event_type,payload,count(*) FROM outbox WHERE event_type IN ('SUPPLY_PLACEMENT_REVERSAL_REQUESTED','SUPPLY_PLACEMENT_REVERSAL_APPROVED','SUPPLY_PLACEMENT_REVERSAL_REJECTED','SUPPLY_PLACEMENT_REVERSAL_CANCELLED','STOCK_SUPPLY_REVERSAL') GROUP BY tenant_id,property_id,object_id,event_type,payload) missing_placement_events)
  +(SELECT CASE WHEN (SELECT count(*) FROM audit_events WHERE action LIKE 'SUPPLY_PLACEMENT_REVERSAL_%' OR action='STOCK_SUPPLY_REVERSAL')=(SELECT count(*) FROM outbox WHERE event_type LIKE 'SUPPLY_PLACEMENT_REVERSAL_%' OR event_type='STOCK_SUPPLY_REVERSAL') THEN 0 ELSE 1 END)
@@ -862,6 +862,13 @@ SELECT
     Write-Host 'Linen report cohort indexes and export metric/date/state versions retain matching audit/outbox records.'
     Write-Host 'Group linen definitions, unique current mappings and independent approval/retirement histories retain matching audit/outbox records.'
     Write-Host 'Saved group snapshot bytes, hashes, count conservation, frozen classification, access scope and immutable history remain consistent.'
+    $opsServiceTable=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regclass('public.material_correction_cases') IS NOT NULL"
+    if($opsServiceTable.Trim() -eq 't'){
+        $opsServiceSql=Get-Content (Join-Path $PSScriptRoot 'Service-Material-Integrity.sql') -Raw
+        $opsServiceProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsServiceSql
+        if($LASTEXITCODE -ne 0 -or $opsServiceProblems.Trim() -ne '0'){throw 'Restored service exceptions, counted corrections or shadow facts differ'}
+        Write-Host 'Service exceptions, counted corrections without double credit, supply receipts and shadow-only facts verified.'
+    }
     Write-Host 'Independent snapshot reviews remain bound to original hashes; named sharing retains approved review, owner, deadline and audit history.'
 }finally{
     # Never drop the source or test database; this name is generated in this invocation only.

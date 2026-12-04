@@ -35,7 +35,7 @@ class InspectionController {
         if(r.patrolItemId()!=null)s.requireManager();
         commands.receiptVisible(s,idem.operationReceipt(s,"INSPECTION_SUBMIT",key));
         return idem.execute(s,"INSPECTION_SUBMIT",key,r,()->{
-            cleaning.lockLocation(s,r.locationId());
+            cleaning.lockLocation(s,r.locationId());cleaning.requireServiceAvailable(s,Map.of("location_id",r.locationId()));
             if(r.patrolItemId()!=null&&r.cleaningTaskId()!=null)throw ApiException.invalid("检查只能关联一个执行来源");
             if(r.patrolItemId()!=null)patrol.validateSubmission(s,r.patrolItemId(),r.patrolItemVersion(),r.templateId(),r.templateVersion(),r.locationId(),r.mode());
             else if(r.patrolItemVersion()!=null)throw ApiException.invalid("巡视点位版本须关联原计划点位");

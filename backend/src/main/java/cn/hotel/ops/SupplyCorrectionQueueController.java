@@ -23,13 +23,13 @@ class SupplyCorrectionQueueController {
           SELECT c.id,c.tenant_id,c.property_id,c.task_id,'MISSING' AS kind,c.plan_item_id AS source_id,
             c.missing_quantity AS quantity,NULL::integer AS restore_missing,c.status,c.version,
             c.source_content,c.source_sha256,c.reason,c.evidence,c.requested_by,c.requested_at,
-            c.decided_by,c.decided_at,c.decision_note,i.item_name,i.unit
+            c.decided_by,c.decided_at,c.decision_note,i.item_name,i.unit,NULL::uuid AS absorbed_count_id,0::integer AS absorbed_quantity
           FROM cleaning_supply_missing_corrections c JOIN cleaning_supply_items i ON i.id=c.plan_item_id
           WHERE c.tenant_id=? AND c.property_id=?
           UNION ALL
           SELECT c.id,c.tenant_id,c.property_id,c.task_id,'PLACEMENT' AS kind,c.receipt_line_id AS source_id,
             c.quantity,c.restore_missing,c.status,c.version,c.source_content,c.source_sha256,c.reason,c.evidence,
-            c.requested_by,c.requested_at,c.decided_by,c.decided_at,c.decision_note,i.item_name,i.unit
+            c.requested_by,c.requested_at,c.decided_by,c.decided_at,c.decision_note,i.item_name,i.unit,c.absorbed_count_id,c.absorbed_quantity
           FROM cleaning_supply_placement_reversals c JOIN cleaning_supply_receipt_lines l ON l.id=c.receipt_line_id
           JOIN cleaning_supply_items i ON i.id=l.plan_item_id WHERE c.tenant_id=? AND c.property_id=?
         ) c
@@ -64,15 +64,15 @@ class SupplyCorrectionQueueController {
         String visible=visibility(s,args);
         var counts=db.queryForMap("SELECT count(*) FILTER(WHERE c.status='REVIEW') AS pending,"
             +"count(*) FILTER(WHERE c.status='REVIEW' AND c.requested_by=?) AS my_pending,"
-            +"count(*) FILTER(WHERE c.status='REVIEW' AND ? AND c.requested_by<>? AND "+ORIGINAL_ACTOR+"<>?) AS independent_pending "
+            +"count(*) FILTER(WHERE c.status='REVIEW' AND ? AND c.requested_by<>? AND "+ORIGINAL_ACTOR+"<>? AND ? NOT IN (COALESCE(c.source_content::jsonb->'countBoundary'->>'counterId',''),COALESCE(c.source_content::jsonb->'countBoundary'->>'approvedBy',''))) AS independent_pending "
             +FROM+visible,summaryArgs(s,args));
         String where=visible;
         if(!"ALL".equals(status)){where+=" AND c.status=?";args.add(status);}
         if(!"ALL".equals(kind)){where+=" AND c.kind=?";args.add(kind);}
         if("MINE".equals(participation)){where+=" AND c.requested_by=?";args.add(s.actor().id());}
         if("TO_REVIEW".equals(participation)){
-            where+=" AND ? AND c.status='REVIEW' AND c.requested_by<>? AND "+ORIGINAL_ACTOR+"<>?";
-            args.add(s.catalogAdmin());args.add(s.actor().id());args.add(s.actor().id().toString());
+            where+=" AND ? AND c.status='REVIEW' AND c.requested_by<>? AND "+ORIGINAL_ACTOR+"<>? AND ? NOT IN (COALESCE(c.source_content::jsonb->'countBoundary'->>'counterId',''),COALESCE(c.source_content::jsonb->'countBoundary'->>'approvedBy',''))";
+            args.add(s.catalogAdmin());args.add(s.actor().id());args.add(s.actor().id().toString());args.add(s.actor().id().toString());
         }
         if(!search.isBlank()){
             where+=" AND (strpos(lower(room.name),lower(?))>0 OR strpos(lower(t.title),lower(?))>0 OR strpos(lower(c.item_name),lower(?))>0)";
@@ -108,7 +108,7 @@ class SupplyCorrectionQueueController {
         return " WHERE (t.assignee_id=? OR t.created_by=? OR (t.status='CLOSED' AND COALESCE(delegation.responsible_id,t.assignee_id)=?))";
     }
     private Object[] summaryArgs(Access.Scope s,List<Object> args){
-        var summary=new ArrayList<Object>(List.of(s.actor().id(),s.catalogAdmin(),s.actor().id(),s.actor().id().toString()));
+        var summary=new ArrayList<Object>(List.of(s.actor().id(),s.catalogAdmin(),s.actor().id(),s.actor().id().toString(),s.actor().id().toString()));
         summary.addAll(args);return summary.toArray();
     }
     private void enrich(Access.Scope s,Map<String,Object> row,boolean detail){
@@ -117,12 +117,13 @@ class SupplyCorrectionQueueController {
         boolean placement="PLACEMENT".equals(row.get("kind")),pending="REVIEW".equals(row.get("status"));
         String original=Objects.toString(saved.get(placement?"originalActorId":"initialActorId"),"");
         boolean independent=s.catalogAdmin()&&!s.actor().id().equals(row.get("requested_by"))&&!s.actor().id().toString().equals(original);
+        if(row.get("absorbed_count_id")!=null){var count=cleaning.read(cleaning.write(saved.get("countBoundary")));independent=independent&&!s.actor().id().toString().equals(count.get("counterId"))&&!s.actor().id().toString().equals(count.get("approvedBy"));}
         String readiness="FINAL";
         Map<String,Object> live=null;
         if(pending){
             String current=db.queryForObject("SELECT "+(placement?"cleaning_supply_placement_source":"cleaning_supply_missing_source")+"(?)",String.class,row.get("source_id"));
             live=current==null?null:cleaning.read(current);
-            if(placement&&Boolean.TRUE.equals(db.queryForObject("SELECT cleaning_supply_reversal_counted(?)",Boolean.class,row.get("source_id"))))readiness="PHYSICAL_COUNT";
+            if(placement&&row.get("absorbed_count_id")==null&&Boolean.TRUE.equals(db.queryForObject("SELECT cleaning_supply_reversal_counted(?)",Boolean.class,row.get("source_id"))))readiness="PHYSICAL_COUNT";
             else if("CANCELLED".equals(row.get("task_status")))readiness="CANCELLED_TASK";
             else if(current==null)readiness="SOURCE_UNAVAILABLE";
             else if(placement&&(!Boolean.TRUE.equals(live.get("itemEnabled"))||!Boolean.TRUE.equals(live.get("storeEnabled"))))readiness="INACTIVE_SOURCE";

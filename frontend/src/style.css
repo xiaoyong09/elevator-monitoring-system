@@ -69,14 +69,14 @@
 .summary-consent { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
 .summary-consent input { width: 18px; min-width: 18px; min-height: 18px; }
 
-.room-supplies { margin: 18px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.room-supplies, .service-exception-queue { margin: 18px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 .room-supply-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
 .room-supply-summary article,.supply-receipt,.supply-confirm-line,.supply-approval-item { padding: 12px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
 .supply-stepper { display: flex; align-items: center; gap: 10px; }
 .supply-stepper .field { flex: 1; min-width: 0; }
 .supply-confirm-check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; }
 .supply-confirm-check input,.supply-approval-item input[type=checkbox] { width: 18px; min-width: 18px; min-height: 18px; }
-@media(max-width:760px) { .room-supply-summary { grid-template-columns: 1fr; } .room-supplies { padding: 10px; } }
+@media(max-width:760px) { .room-supply-summary { grid-template-columns: 1fr; } .room-supplies, .service-exception-queue { padding: 10px; } }
 
 .supply-standard-card,.supply-standard-form { margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
 .supply-batch-choice { display: flex; gap: 8px; align-items: center; margin: 10px 0; }

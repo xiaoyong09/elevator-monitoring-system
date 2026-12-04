@@ -58,8 +58,11 @@ class CleaningWorkflow {
         var record=access.one("SELECT cleaning_task_id FROM inspections WHERE tenant_id=? AND property_id=? AND id=?",s.actor().tenantId(),s.propertyId(),id);
         return record.get("cleaning_task_id")==null?null:task(s,(UUID)record.get("cleaning_task_id"),true);
     }
+    void requireServiceAvailable(Access.Scope s,Map<String,Object> t){
+        if(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM cleaning_service_exceptions e JOIN tasks source ON source.id=e.task_id WHERE e.tenant_id=? AND e.property_id=? AND source.location_id=? AND e.status='OPEN')",Boolean.class,s.actor().tenantId(),s.propertyId(),t.get("location_id"))))throw ApiException.conflict("本房有未解除的勿扰或拒绝服务，先由管理者核对联系许可；到期不能自动恢复或放行");
+    }
     void validateInspection(Access.Scope s,Map<String,Object> t,UUID templateId,int templateVersion,UUID location,String mode,Integer round,Integer version){
-        var j=required(s,t);
+        requireServiceAvailable(s,t);var j=required(s,t);
         if(round==null||version==null)throw ApiException.invalid("关联检查需要本轮编号与任务版本");
         version(t,version);
         if(!Objects.equals(j.get("round_number"),round))throw ApiException.conflict("清洁已进入新一轮，请重新检查");
@@ -88,6 +91,7 @@ class CleaningWorkflow {
     }
     List<String> reasons(Access.Scope s,Map<String,Object> t,Map<String,Object> j,boolean acceptance){
         var reasons=new ArrayList<String>();
+        try{requireServiceAvailable(s,t);}catch(ApiException e){reasons.add(e.getMessage());}
         if(j==null){reasons.add("尚未登记清洁类型、来源及检查标准");return reasons;}
         if(j.get("started_at")==null||!Objects.equals(j.get("started_by"),t.get("assignee_id")))reasons.add("当前处理人尚未登记本轮实际开工");
         for(String mode:acceptance?List.of("SELF","SPOT"):List.of("SELF")){
@@ -111,6 +115,7 @@ class CleaningWorkflow {
     }
     void beforeTransition(Access.Scope s,Map<String,Object> t,String action){
         if(!"CLEANING".equals(t.get("category")))return;
+        if(Set.of("RESUME","SUBMIT","ACCEPT").contains(action))requireServiceAvailable(s,t);
         if(Set.of("SUBMIT","ACCEPT").contains(action)){
             var j=required(s,t);var problems=reasons(s,t,j,"ACCEPT".equals(action));
             if(!problems.isEmpty())throw ApiException.conflict(String.join("；",problems));

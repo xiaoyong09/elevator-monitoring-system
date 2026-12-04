@@ -44,10 +44,11 @@ class CleaningSupplyController {
             cleaning.bump(taskId);journal.record(s,taskId,"CLEANING_SUPPLY_APPROVED",Map.of("storeId",r.storeId(),"note",r.note().trim(),"itemCount",r.items().size()));return Map.of("id",taskId,"version",r.version()+1);
         });
     }
-    @PostMapping("/{action}") @Transactional Map<String,Object> record(@PathVariable UUID propertyId,@PathVariable UUID taskId,@PathVariable String action,@RequestHeader(value="Idempotency-Key",required=false)String key,@Valid @RequestBody Receipt r){
+    @PostMapping("/{action}") @Transactional Map<String,Object> record(@PathVariable UUID propertyId,@PathVariable UUID taskId,@PathVariable String action,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody Receipt r){
+        if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);var original=responsibility.supplyTask(s,taskId,false);if(!Objects.equals(responsibility.responsible(original),s.actor().id()))throw ApiException.forbidden();cleaning.requireSupplyScope(s,original);if(!Set.of("initial","supplement").contains(action))throw ApiException.invalid("未知补物记录动作");
         return idem.execute(s,"CLEANING_SUPPLY_"+action+"_"+taskId,key,r,()->{
-            var task=responsibility.supplyTask(s,taskId,true);if(!Objects.equals(responsibility.responsible(task),s.actor().id()))throw ApiException.forbidden();cleaning.version(task,r.version());var job=cleaning.required(s,task);
+            var task=responsibility.supplyTask(s,taskId,true);cleaning.requireServiceAvailable(s,task);if(!Objects.equals(responsibility.responsible(task),s.actor().id()))throw ApiException.forbidden();cleaning.version(task,r.version());var job=cleaning.required(s,task);
             cleaning.requireSelfScope(s,task,job);
             UUID delegation=responsibility.delegation(task);if(!Objects.equals(job.get("round_number"),r.round())||(delegation==null&&(!Objects.equals(job.get("started_by"),s.actor().id())||job.get("started_at")==null)))throw ApiException.conflict("请核对当前作业轮次并登记实际开工");
             boolean initial=action.equals("initial");if("CANCELLED".equals(task.get("status"))||initial&&!Set.of("IN_PROGRESS","REWORK").contains(task.get("status")))throw ApiException.conflict("当前状态不能登记本次实际补物");

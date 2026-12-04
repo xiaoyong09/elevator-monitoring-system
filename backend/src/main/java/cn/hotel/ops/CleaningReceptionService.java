@@ -28,6 +28,7 @@ class CleaningReceptionService {
     Map<String,Object> source(Access.Scope s,Map<String,Object> task){
         UUID id=(UUID)task.get("id"),location=(UUID)task.get("location_id");var job=cleaning.required(s,task);
         var reasons=new ArrayList<String>();
+        try{cleaning.requireServiceAvailable(s,task);}catch(ApiException e){reasons.add(e.getMessage());}
         if(!"CLOSED".equals(task.get("status"))||job.get("acceptance_snapshot")==null)reasons.add("本次清洁尚未完成正式验收");
         if(!Boolean.TRUE.equals(task.get("location_enabled")))reasons.add("房间位置已停用，请核对现场");
         var latest=db.queryForList("SELECT task_id FROM cleaning_jobs WHERE tenant_id=? AND property_id=? AND location_id=? ORDER BY reception_registration DESC NULLS LAST,configured_at DESC,task_id DESC LIMIT 1",s.actor().tenantId(),s.propertyId(),location);

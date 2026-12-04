@@ -385,12 +385,15 @@ with sync_playwright() as p:
         post(count_reviewer,base+f'/stock-counts/{count}/approve',{'version':1,'note':'新样例店临时管理岗位独立核对两瓶'})
         worker.get_by_role('button',name='刷新数据',exact=True).click();worker.locator('.table-toolbar .tabs').get_by_role('button',name='已关闭',exact=True).click();open_task(worker,title)
         panel=reversal_panel(worker)
-        expect(panel.get_by_label('选择原实际补物凭单行',exact=True).locator('option[value="'+initial_line+'"]')).to_be_disabled()
+        expect(panel.get_by_label('选择原实际补物凭单行',exact=True).locator('option[value="'+initial_line+'"]')).to_be_enabled()
+        panel.get_by_label('选择原实际补物凭单行',exact=True).select_option(initial_line)
+        expect(panel.locator('.placement-reversal-form')).to_contain_text('禁止再次恢复库存')
+        expect(panel.get_by_role('checkbox',name='已核对原实盘覆盖本次误记的库存，本次不再次恢复账面量',exact=True)).not_to_be_checked()
         expect(panel).to_contain_text('原出库后已有批准实盘')
         get(worker,reversals+'/source/'+initial_line,409)
         close(worker)
         assert balance(manager,cart)==2
-        checks.append('A later independently approved physical count disables further direct stock-credit candidates and API source access, preventing the same historical error from being credited twice')
+        checks.append('A later independently approved count requires explicit count linkage and zero additional stock credit; legacy direct-credit source access remains blocked')
         post(worker,base+'/stock-movements',{'itemId':water,'toLocationId':cart,'kind':'SUPPLY_REVERSAL','quantity':1,'note':'employee cannot bypass independent reversal'},403)
         assert not errors,errors
     finally:

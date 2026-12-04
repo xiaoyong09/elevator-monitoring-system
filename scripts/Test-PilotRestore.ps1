@@ -38,6 +38,11 @@ try {
     }
     $opsCommandProblems=Invoke-PilotSql $opsConfig "SELECT count(*) FROM idempotency_records c WHERE (c.state='CANCELLED' AND (c.response IS NOT NULL OR c.cancelled_at IS NULL)) OR (c.operation='INSPECTION_SUBMIT' AND c.response IS NOT NULL AND NOT EXISTS(SELECT 1 FROM inspections i WHERE i.tenant_id=c.tenant_id AND i.property_id=c.property_id AND i.id::text=c.response->>'id' AND i.inspector_id=c.actor_id)) OR (c.operation LIKE 'INSPECTION_REVIEW_%' AND c.response IS NOT NULL AND NOT EXISTS(SELECT 1 FROM inspections i WHERE i.tenant_id=c.tenant_id AND i.property_id=c.property_id AND c.operation='INSPECTION_REVIEW_'||i.id::text AND i.id::text=c.response->>'id' AND i.reviewed_by=c.actor_id AND i.status='ACCEPTED'))" $opsScratch
     if($opsCommandProblems.Trim() -ne '0'){throw 'Restored inspection receipts or cancellation markers differ from the original facts.'}
+    if($opsManifest.counts.psobject.Properties.Name -contains 'material_correction_cases'){
+        $opsServiceProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Service-Material-Integrity.sql') -Raw) $opsScratch
+        if($opsServiceProblems.Trim() -ne '0'){throw 'Restored service exceptions, counted supply corrections or shadow facts differ.'}
+        Write-Host 'Service exceptions, counted corrections without double credit, supply receipts and shadow-only facts verified.'
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))
