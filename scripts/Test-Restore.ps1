@@ -798,7 +798,7 @@ SELECT
  +(SELECT count(*) FROM cleaning_supply_items p WHERE cleaning_supply_remaining(p.id)<0 OR cleaning_supply_initial_placed(p.id)+cleaning_supply_missing(p.id)>p.suggested_quantity)
  +(SELECT count(*) FROM effective_consumption_movements m WHERE m.effective_quantity<0 OR m.effective_quantity<>m.quantity-m.reversed_quantity
   OR m.reversed_quantity<>COALESCE((SELECT sum(c.quantity) FROM cleaning_supply_placement_reversals c JOIN cleaning_supply_receipt_lines l ON l.id=c.receipt_line_id WHERE l.stock_movement_id=m.id AND c.status='APPROVED'),0))
- +(SELECT CASE WHEN (SELECT count(*) FROM effective_consumption_movements)=(SELECT count(*) FROM stock_movements WHERE kind='CONSUME') THEN 0 ELSE 1 END)
+ +(SELECT CASE WHEN (SELECT count(*) FROM effective_consumption_movements)=(SELECT count(*) FROM stock_movements WHERE kind IN ('CONSUME','COUNTED_CONSUME')) THEN 0 ELSE 1 END)
  +(SELECT count(*) FROM cleaning_jobs j CROSS JOIN LATERAL jsonb_array_elements(j.acceptance_snapshot->'placementReversals') saved WHERE NOT EXISTS(
   SELECT 1 FROM cleaning_supply_placement_reversals c WHERE c.id=(saved->>'id')::uuid AND c.task_id=j.task_id AND c.status='APPROVED'
    AND c.receipt_line_id=(saved->>'receipt_line_id')::uuid AND c.quantity=(saved->>'quantity')::integer AND c.restore_missing=(saved->>'restore_missing')::integer
@@ -899,6 +899,14 @@ SELECT
         $opsOmittedProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedSql
         if($LASTEXITCODE -ne 0 -or $opsOmittedProblems.Trim() -ne '0'){throw 'Restored omitted stock posting or shortage evidence differs'}
         Write-Host 'Verified omitted placements retain exact stock and shortage linkage without rewriting original receipts.'
+        $opsCountedOmittedFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_omitted_latest_count(uuid)') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Could not detect restored counted omitted support'}
+        if($opsCountedOmittedFunction.Trim() -eq 't'){
+            $opsCountedOmittedSql=Get-Content (Join-Path $PSScriptRoot 'Counted-Omitted-Integrity.sql') -Raw
+            $opsCountedOmittedProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsCountedOmittedSql
+            if($LASTEXITCODE -ne 0 -or $opsCountedOmittedProblems.Trim() -ne '0'){throw 'Restored count-absorbed omitted facts differ'}
+            Write-Host 'Count-absorbed omitted placements retain original counts without repeated stock deduction.'
+        }
     }
     if($opsOmittedReversalTable.Trim() -eq 't'){
         $opsOmittedReversalSql=Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw

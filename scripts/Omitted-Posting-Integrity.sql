@@ -12,12 +12,12 @@ SELECT
    OR (p.source_content::jsonb->>'actualAt')::timestamptz IS DISTINCT FROM c.actual_at
    OR (p.status IN ('POSTED','REJECTED') AND p.decided_by IN (p.requested_by,c.requested_by,c.decided_by,(p.source_content::jsonb->>'originalActorId')::uuid))
    OR (p.status='POSTED' AND (
-     m.id IS NULL OR m.kind<>'CONSUME' OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id OR m.actor_id<>p.decided_by
+     m.id IS NULL OR m.kind<>CASE WHEN COALESCE(to_jsonb(p)->>'posting_mode','DIRECT')='COUNT_LINKED' THEN 'COUNTED_CONSUME' ELSE 'CONSUME' END OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id OR m.actor_id<>p.decided_by
      OR m.item_id<>i.item_id OR m.from_location_id IS DISTINCT FROM config.store_id OR m.to_location_id IS NOT NULL
      OR m.quantity<>p.quantity OR m.entered_quantity<>p.quantity OR m.entered_unit IS DISTINCT FROM p.source_content::jsonb->>'unit'
      OR m.conversion_factor<>1 OR m.source_movement_id IS NOT NULL
      OR m.reference_unit_price IS DISTINCT FROM (p.source_content::jsonb->>'referencePrice')::numeric
-     OR p.source_content::jsonb->>'countBlocked' IS DISTINCT FROM 'false'
+     OR (COALESCE(to_jsonb(p)->>'posting_mode','DIRECT')='DIRECT' AND p.source_content::jsonb->>'countBlocked' IS DISTINCT FROM 'false')
      OR (SELECT count(*) FROM audit_events a WHERE a.object_id=p.id AND a.action='MATERIAL_OMITTED_POSTED' AND a.actor_id=p.decided_by
        AND a.details->>'movementId'=m.id::text AND a.details->>'sourceSha256'=p.source_sha256 AND a.details->>'actualAt'=p.source_content::jsonb->>'actualAt')<>1
      OR (SELECT count(*) FROM audit_events a WHERE a.object_id=m.id AND a.action='STOCK_OMITTED_PLACEMENT' AND a.actor_id=p.decided_by AND a.details->>'postingId'=p.id::text)<>1)))

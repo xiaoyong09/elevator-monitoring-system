@@ -9,7 +9,7 @@ SELECT
    OR (r.status IN ('APPROVED','REJECTED') AND r.decided_by IN (r.requested_by,p.requested_by,p.decided_by,
     (p.source_content::jsonb->>'caseRequesterId')::uuid,(p.source_content::jsonb->>'caseVerifierId')::uuid,(p.source_content::jsonb->>'originalActorId')::uuid,n.counter_id,n.approved_by))
    OR (r.absorbed_count_id IS NOT NULL AND (n.id IS NULL OR n.tenant_id<>p.tenant_id OR n.property_id<>p.property_id OR n.item_id<>original.item_id
-    OR n.location_id<>original.from_location_id OR n.status<>'APPROVED' OR n.counted_at<original.created_at OR n.approved_at<original.created_at
+    OR n.location_id<>original.from_location_id OR n.status<>'APPROVED' OR n.counted_at<CASE WHEN COALESCE(to_jsonb(p)->>'posting_mode','DIRECT')='COUNT_LINKED' THEN (p.source_content::jsonb->>'actualAt')::timestamptz ELSE original.created_at END OR n.approved_at<CASE WHEN COALESCE(to_jsonb(p)->>'posting_mode','DIRECT')='COUNT_LINKED' THEN (p.source_content::jsonb->>'actualAt')::timestamptz ELSE original.created_at END
     OR ((r.source_content::jsonb->'countBoundary')-'counterName'-'approverName'-'countedAt'-'approvedAt') IS DISTINCT FROM (material_return_count_snapshot(n.id)-'counterName'-'approverName'-'countedAt'-'approvedAt')
     OR (r.source_content::jsonb->'countBoundary'->>'countedAt')::timestamptz IS DISTINCT FROM n.counted_at
     OR (r.source_content::jsonb->'countBoundary'->>'approvedAt')::timestamptz IS DISTINCT FROM n.approved_at))
@@ -30,7 +30,8 @@ SELECT
      +COALESCE((SELECT sum(r.quantity) FROM material_omitted_reversals r JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.movement_id=m.id AND r.status='APPROVED'),0))
  +(SELECT count(*) FROM cleaning_jobs j CROSS JOIN LATERAL jsonb_array_elements(COALESCE(j.acceptance_snapshot->'omittedPostings','[]'::jsonb)) saved
    WHERE NOT EXISTS(SELECT 1 FROM material_omitted_postings p WHERE p.id=(saved->>'id')::uuid AND p.task_id=j.task_id AND p.status='POSTED'
-    AND p.source_sha256=saved->>'source_sha256' AND p.quantity=(saved->>'quantity')::integer AND p.movement_id=(saved->>'movement_id')::uuid)
+    AND p.source_sha256=saved->>'source_sha256' AND p.quantity=(saved->>'quantity')::integer AND p.movement_id=(saved->>'movement_id')::uuid
+    AND (NOT saved ? 'posting_mode' OR (to_jsonb(p)->>'posting_mode'=saved->>'posting_mode' AND to_jsonb(p)->>'absorbed_count_id' IS NOT DISTINCT FROM saved->>'absorbed_count_id')))
     OR (saved->>'effective_quantity')::numeric IS DISTINCT FROM (saved->>'quantity')::numeric-COALESCE((SELECT sum((r->>'quantity')::numeric)
       FROM jsonb_array_elements(COALESCE(j.acceptance_snapshot->'omittedPostingReversals','[]'::jsonb)) r WHERE r->>'posting_id'=saved->>'id'),0))
  +(SELECT count(*) FROM cleaning_jobs j CROSS JOIN LATERAL jsonb_array_elements(COALESCE(j.acceptance_snapshot->'omittedPostingReversals','[]'::jsonb)) saved

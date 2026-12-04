@@ -57,6 +57,11 @@ try {
         $opsOmittedProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Omitted-Posting-Integrity.sql') -Raw) $opsScratch
         if($opsOmittedProblems.Trim() -ne '0'){throw 'Restored omitted stock postings, shortage or immutable audit differ.'}
         Write-Host 'Verified omitted placements retain exact stock and shortage linkage without rewriting original receipts.'
+        if((Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_omitted_latest_count(uuid)') IS NOT NULL" $opsScratch).Trim() -eq 't'){
+            $opsCountedOmitted=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Counted-Omitted-Integrity.sql') -Raw) $opsScratch
+            if($opsCountedOmitted.Trim() -ne '0'){throw 'Restored count-absorbed omitted placement evidence differs.'}
+            Write-Host 'Count-absorbed omitted placements retain original counts without repeated stock deduction.'
+        }
     }
     if($opsManifest.counts.psobject.Properties.Name -contains 'material_omitted_reversals'){
         $opsOmittedReversalProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw) $opsScratch

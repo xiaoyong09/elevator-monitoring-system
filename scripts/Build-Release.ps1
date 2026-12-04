@@ -42,7 +42,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $opsRoot 'backend/target/operations-0.1.0-SNAPSHOT.jar') -Destination (Join-Path $opsDestination 'operations.jar')
     Copy-Item -LiteralPath (Join-Path $opsRoot 'backend/target/surefire-reports') -Destination (Join-Path $opsDestination 'test-reports') -Recurse
     New-Item -ItemType Directory -Path (Join-Path $opsDestination 'scripts') | Out-Null
-    foreach($opsScript in @('Pilot-Common.ps1','Initialize-Pilot.ps1','Start-Pilot.ps1','Stop-Pilot.ps1','Backup-Pilot.ps1','Test-PilotRestore.ps1','Test-Release.ps1','Service-Material-Integrity.sql','Return-Followup-Integrity.sql','Counted-Return-Integrity.sql','Omitted-Posting-Integrity.sql','Omitted-Reversal-Integrity.sql')){
+    foreach($opsScript in @('Pilot-Common.ps1','Initialize-Pilot.ps1','Start-Pilot.ps1','Stop-Pilot.ps1','Backup-Pilot.ps1','Test-PilotRestore.ps1','Test-Release.ps1','Service-Material-Integrity.sql','Return-Followup-Integrity.sql','Counted-Return-Integrity.sql','Omitted-Posting-Integrity.sql','Omitted-Reversal-Integrity.sql','Counted-Omitted-Integrity.sql')){
         Copy-Item -LiteralPath (Join-Path (Join-Path $opsRoot 'scripts') $opsScript) -Destination (Join-Path $opsDestination 'scripts')
     }
     Copy-Item -LiteralPath (Join-Path $opsRoot 'docs/首店试点部署与恢复手册.md') -Destination (Join-Path $opsDestination 'RUNBOOK.md')
