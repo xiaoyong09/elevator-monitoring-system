@@ -57,6 +57,9 @@ DO $$ DECLARE t record; BEGIN
  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('flyway_schema_history','installation_bootstrap') LOOP
   EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE public.%I TO hotel_ops_app',t.tablename);
  END LOOP;
+ FOR t IN SELECT viewname FROM pg_views WHERE schemaname='public' LOOP
+  EXECUTE format('GRANT SELECT ON TABLE public.%I TO hotel_ops_app',t.viewname);
+ END LOOP;
 END $$;
 GRANT SELECT ON flyway_schema_history,installation_bootstrap TO hotel_ops_app;
 GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO hotel_ops_app;
