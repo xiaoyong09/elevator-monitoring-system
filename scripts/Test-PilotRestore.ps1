@@ -47,6 +47,11 @@ try {
         $opsReturnFollowup=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Return-Followup-Integrity.sql') -Raw) $opsScratch
         if($opsReturnFollowup.Trim() -ne '0'){throw 'Restored return postings or service contact history differ.'}
         Write-Host 'Original-return postings, effective return limits, service contact and reassignment history verified.'
+        if((Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_return_single_count_valid(uuid,uuid,text)') IS NOT NULL" $opsScratch).Trim() -eq 't'){
+            $opsSingleReturn=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Single-Count-Return-Integrity.sql') -Raw) $opsScratch
+            if($opsSingleReturn.Trim() -ne '0'){throw 'Restored single-count return correction evidence differs.'}
+            Write-Host 'Single-count return correction retains the counted endpoint and exact other-endpoint adjustment.'
+        }
         if((Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_return_counts_ready(uuid)') IS NOT NULL" $opsScratch).Trim() -eq 't'){
             $opsCountedReturn=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Counted-Return-Integrity.sql') -Raw) $opsScratch
             if($opsCountedReturn.Trim() -ne '0'){throw 'Restored two-sided counted return evidence differs.'}

@@ -7,7 +7,7 @@ SELECT
    OR (p.source_content::jsonb->>'quantity')::numeric IS DISTINCT FROM c.quantity
    OR p.source_content::jsonb->>'returnId' IS DISTINCT FROM original.id::text
    OR (p.status IN ('POSTED','REJECTED') AND p.decided_by IN (p.requested_by,c.requested_by,c.decided_by,original.actor_id))
-   OR (p.status='POSTED' AND p.source_content::jsonb->>'countLinked' IS DISTINCT FROM 'true' AND (m.id IS NULL OR m.kind<>'RETURN_REVERSAL' OR m.quantity<>c.quantity OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id
+   OR (p.status='POSTED' AND p.source_content::jsonb->>'countLinked' IS DISTINCT FROM 'true' AND p.source_content::jsonb->>'singleCountLinked' IS DISTINCT FROM 'true' AND (m.id IS NULL OR m.kind<>'RETURN_REVERSAL' OR m.quantity<>c.quantity OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id
     OR m.actor_id<>p.decided_by OR m.item_id<>original.item_id OR m.from_location_id IS DISTINCT FROM original.to_location_id OR m.to_location_id IS DISTINCT FROM original.from_location_id
     OR m.source_movement_id IS DISTINCT FROM original.id OR m.reference_unit_price IS DISTINCT FROM original.reference_unit_price
     OR m.entered_unit IS DISTINCT FROM p.source_content::jsonb->>'unit'
@@ -24,5 +24,5 @@ SELECT
    OR NOT EXISTS(SELECT 1 FROM cleaning_service_contacts c WHERE c.exception_id=r.exception_id AND c.route_version=r.version
     AND c.after_content::jsonb->>'responsibleId'=r.responsible_id::text AND c.after_content::jsonb->>'escalationId'=r.escalation_id::text
     AND (c.after_content::jsonb->>'followupAt')::timestamptz=r.followup_at AND (c.after_content::jsonb->>'escalationAt')::timestamptz=r.escalation_at))
- +(SELECT count(*) FROM (SELECT tenant_id,property_id,object_id,action,details,count(*) FROM audit_events WHERE action IN ('MATERIAL_RETURN_POST_REQUESTED','MATERIAL_RETURN_POSTED','MATERIAL_RETURN_REJECTED','MATERIAL_RETURN_CANCELLED','STOCK_RETURN_REVERSAL','CLEANING_SERVICE_FOLLOWUP_RECORDED') GROUP BY tenant_id,property_id,object_id,action,details
-   EXCEPT SELECT tenant_id,property_id,object_id,event_type,payload,count(*) FROM outbox WHERE event_type IN ('MATERIAL_RETURN_POST_REQUESTED','MATERIAL_RETURN_POSTED','MATERIAL_RETURN_REJECTED','MATERIAL_RETURN_CANCELLED','STOCK_RETURN_REVERSAL','CLEANING_SERVICE_FOLLOWUP_RECORDED') GROUP BY tenant_id,property_id,object_id,event_type,payload) missing_events);
+ +(SELECT count(*) FROM (SELECT tenant_id,property_id,object_id,action,details,count(*) FROM audit_events WHERE action IN ('MATERIAL_RETURN_POST_REQUESTED','MATERIAL_RETURN_POSTED','MATERIAL_RETURN_REJECTED','MATERIAL_RETURN_CANCELLED','STOCK_RETURN_REVERSAL','STOCK_RETURN_REVERSAL_SINGLE','CLEANING_SERVICE_FOLLOWUP_RECORDED') GROUP BY tenant_id,property_id,object_id,action,details
+   EXCEPT SELECT tenant_id,property_id,object_id,event_type,payload,count(*) FROM outbox WHERE event_type IN ('MATERIAL_RETURN_POST_REQUESTED','MATERIAL_RETURN_POSTED','MATERIAL_RETURN_REJECTED','MATERIAL_RETURN_CANCELLED','STOCK_RETURN_REVERSAL','STOCK_RETURN_REVERSAL_SINGLE','CLEANING_SERVICE_FOLLOWUP_RECORDED') GROUP BY tenant_id,property_id,object_id,event_type,payload) missing_events);

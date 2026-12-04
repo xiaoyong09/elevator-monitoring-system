@@ -14,7 +14,7 @@ type Counts={records:Count[];canApprove:boolean;actorId:string;truncated:boolean
 type Source={id:string;item_id:string;from_location_id:string;to_location_id:string;quantity:number;returned_quantity:number;recorded_returned_quantity?:number;item_name:string;unit:string;from_name:string;to_name:string};
 const num=(v:unknown)=>Number(v??0).toLocaleString('zh-CN',{maximumFractionDigits:6});
 const time=(v:unknown)=>v?new Date(String(v)).toLocaleString('zh-CN'):'—';
-const names:Record<string,string>={RECEIPT:'验收入库',TRANSFER:'内部调拨',CONSUME:'实际耗用',COUNTED_CONSUME:'实盘吸收漏记补放（不扣库存）',RETURN:'未用物料退库',COUNT_GAIN:'盘盈调整',COUNT_LOSS:'盘亏调整',SUPPLY_REVERSAL:'补物误记冲正',RETURN_REVERSAL:'原退库多记冲回',OMITTED_REVERSAL:'漏记入账多记纠正'};
+const names:Record<string,string>={RECEIPT:'验收入库',TRANSFER:'内部调拨',CONSUME:'实际耗用',COUNTED_CONSUME:'实盘吸收漏记补放（不扣库存）',RETURN:'未用物料退库',COUNT_GAIN:'盘盈调整',COUNT_LOSS:'盘亏调整',SUPPLY_REVERSAL:'补物误记冲正',RETURN_REVERSAL:'原退库多记冲回',RETURN_REVERSAL_SINGLE:'原退库单端实盘补差',OMITTED_REVERSAL:'漏记入账多记纠正'};
 const statuses:Record<string,string>={DRAFT:'待实盘',REVIEW:'待审核',APPROVED:'已过账',CANCELLED:'已撤销'};
 
 export function Stock({property,refresh}:{property:Property;refresh:()=>void}){

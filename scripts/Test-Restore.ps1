@@ -883,6 +883,14 @@ SELECT
         $opsReturnFollowupProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsReturnFollowupSql
         if($LASTEXITCODE -ne 0 -or $opsReturnFollowupProblems.Trim() -ne '0'){throw 'Restored original-return postings or service contact evidence differ'}
         Write-Host 'Original-return postings, effective return limits, service contact and reassignment history verified.'
+        $opsSingleReturnFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_return_single_count_valid(uuid,uuid,text)') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Could not detect single-count return correction support'}
+        if($opsSingleReturnFunction.Trim() -eq 't'){
+            $opsSingleSql=Get-Content (Join-Path $PSScriptRoot 'Single-Count-Return-Integrity.sql') -Raw
+            $opsSingleProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsSingleSql
+            if($LASTEXITCODE -ne 0 -or $opsSingleProblems.Trim() -ne '0'){throw 'Restored single-count return correction evidence differs'}
+            Write-Host 'Single-count return correction retains original count and endpoint-specific stock treatment.'
+        }
         $opsCountedReturnFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_return_counts_ready(uuid)') IS NOT NULL"
         if($LASTEXITCODE -ne 0){throw 'Could not detect restored count-linked return support'}
         if($opsCountedReturnFunction.Trim() -eq 't'){
