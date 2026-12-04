@@ -47,6 +47,11 @@ try {
         $opsReturnFollowup=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Return-Followup-Integrity.sql') -Raw) $opsScratch
         if($opsReturnFollowup.Trim() -ne '0'){throw 'Restored return postings or service contact history differ.'}
         Write-Host 'Original-return postings, effective return limits, service contact and reassignment history verified.'
+        if((Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_return_counts_ready(uuid)') IS NOT NULL" $opsScratch).Trim() -eq 't'){
+            $opsCountedReturn=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Counted-Return-Integrity.sql') -Raw) $opsScratch
+            if($opsCountedReturn.Trim() -ne '0'){throw 'Restored two-sided counted return evidence differs.'}
+            Write-Host 'Two-sided count-linked return facts verified without duplicate stock adjustments.'
+        }
     }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json

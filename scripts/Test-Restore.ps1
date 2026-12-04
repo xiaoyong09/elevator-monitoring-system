@@ -877,6 +877,14 @@ SELECT
         $opsReturnFollowupProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsReturnFollowupSql
         if($LASTEXITCODE -ne 0 -or $opsReturnFollowupProblems.Trim() -ne '0'){throw 'Restored original-return postings or service contact evidence differ'}
         Write-Host 'Original-return postings, effective return limits, service contact and reassignment history verified.'
+        $opsCountedReturnFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_return_counts_ready(uuid)') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Could not detect restored count-linked return support'}
+        if($opsCountedReturnFunction.Trim() -eq 't'){
+            $opsCountedReturnSql=Get-Content (Join-Path $PSScriptRoot 'Counted-Return-Integrity.sql') -Raw
+            $opsCountedReturnProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsCountedReturnSql
+            if($LASTEXITCODE -ne 0 -or $opsCountedReturnProblems.Trim() -ne '0'){throw 'Restored two-sided counted return facts differ'}
+            Write-Host 'Two-sided count-linked return facts verified without duplicate stock adjustments.'
+        }
     }
     Write-Host 'Independent snapshot reviews remain bound to original hashes; named sharing retains approved review, owner, deadline and audit history.'
 }finally{

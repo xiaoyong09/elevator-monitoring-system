@@ -7,7 +7,7 @@ SELECT
    OR (p.source_content::jsonb->>'quantity')::numeric IS DISTINCT FROM c.quantity
    OR p.source_content::jsonb->>'returnId' IS DISTINCT FROM original.id::text
    OR (p.status IN ('POSTED','REJECTED') AND p.decided_by IN (p.requested_by,c.requested_by,c.decided_by,original.actor_id))
-   OR (p.status='POSTED' AND (m.id IS NULL OR m.kind<>'RETURN_REVERSAL' OR m.quantity<>c.quantity OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id
+   OR (p.status='POSTED' AND p.source_content::jsonb->>'countLinked' IS DISTINCT FROM 'true' AND (m.id IS NULL OR m.kind<>'RETURN_REVERSAL' OR m.quantity<>c.quantity OR m.tenant_id<>p.tenant_id OR m.property_id<>p.property_id
     OR m.actor_id<>p.decided_by OR m.item_id<>original.item_id OR m.from_location_id IS DISTINCT FROM original.to_location_id OR m.to_location_id IS DISTINCT FROM original.from_location_id
     OR m.source_movement_id IS DISTINCT FROM original.id OR m.reference_unit_price IS DISTINCT FROM original.reference_unit_price
     OR m.entered_unit IS DISTINCT FROM p.source_content::jsonb->>'unit'
