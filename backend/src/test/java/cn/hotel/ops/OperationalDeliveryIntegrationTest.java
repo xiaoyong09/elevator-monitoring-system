@@ -151,6 +151,89 @@ class OperationalDeliveryIntegrationTest {
     }
 
     String actionReceipt(UUID task,String kind,String key){return f.path("/tasks/"+task+"/action-commands/"+kind+"/"+key);}
+    String inspectionCommand(String key){return f.path("/inspection-commands/"+key);}
+    String reviewCommand(UUID id,String key){return f.path("/inspections/"+id+"/review-commands/"+key);}
+    JsonNode inspectionCommand(OperationsIntegrationTest.Session actor,String path,UUID expected,boolean cancel,int status)throws Exception{
+        var response=actor.raw(cancel?"POST":"GET",path+(cancel?"/cancel":""),null,null,cancel,null,expected);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        if(status==200)assertThat(response.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        return json.readTree(response.body());
+    }
+    @Test void inspectionSubmitReceiptRetainsOriginalResultAndOnlyOriginalActorCanQuery()throws Exception{
+        String key=UUID.randomUUID().toString();var body=f.inspection(f.results(true));
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,200).get("state").asText()).isEqualTo("NOT_FOUND");
+        var result=f.staff.post(f.path("/inspections"),body,key,200);UUID id=UUID.fromString(result.get("id").asText());
+        f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","独立现场核对"),200);
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,200).get("result")).isEqualTo(result);
+        assertThat(inspectionCommand(f.manager,inspectionCommand(key),f.managerId,false,200).get("state").asText()).isEqualTo("NOT_FOUND");
+        assertThat(f.staff.post(f.path("/inspections"),body,key,200)).isEqualTo(result);
+        assertThat(db.queryForObject("SELECT count(*) FROM audit_events WHERE object_id=? AND action='INSPECTION_SUBMITTED'",Integer.class,id)).isEqualTo(1);
+        inspectionCommand(f.staff,inspectionCommand(key),f.managerId,false,409);inspectionCommand(f.outsider,inspectionCommand(key),f.outsiderId,false,403);
+    }
+    @Test void inspectionReviewReceiptRechecksManagerRoleAndOriginalActor()throws Exception{
+        UUID id=UUID.fromString(f.staff.post(f.path("/inspections"),f.inspection(f.results(true)),200).get("id").asText());String key=UUID.randomUUID().toString();
+        var result=f.manager.post(f.path("/inspections/"+id+"/review"),Map.of("note","独立复核现场证据"),key,200);
+        assertThat(inspectionCommand(f.manager,reviewCommand(id,key),f.managerId,false,200).get("result")).isEqualTo(result);
+        assertThat(inspectionCommand(f.supervisor,reviewCommand(id,key),f.supervisorId,false,200).get("state").asText()).isEqualTo("NOT_FOUND");
+        inspectionCommand(f.staff,reviewCommand(id,key),f.staffId,false,403);
+        db.update("UPDATE memberships SET role_code='STAFF' WHERE property_id=? AND user_id=?",f.site,f.managerId);
+        inspectionCommand(f.manager,reviewCommand(id,key),f.managerId,false,403);
+    }
+    @Test void cancellingUnsentInspectionPreventsLateSubmitAndPreservesNoInventedFacts()throws Exception{
+        String key=UUID.randomUUID().toString();
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,true,200).get("state").asText()).isEqualTo("CANCELLED");
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,true,200).get("changed").asBoolean()).isFalse();
+        assertThat(f.staff.post(f.path("/inspections"),f.inspection(f.results(false)),key,409).get("code").asText()).isEqualTo("COMMAND_CANCELLED");
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,200).get("state").asText()).isEqualTo("CANCELLED");
+        assertThat(db.queryForObject("SELECT count(*) FROM inspections WHERE property_id=?",Integer.class,f.site)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM findings WHERE property_id=?",Integer.class,f.site)).isZero();
+    }
+    @Test void cancellingCommittedInspectionReturnsOriginalResultWithoutUndoingIt()throws Exception{
+        String key=UUID.randomUUID().toString();var result=f.staff.post(f.path("/inspections"),f.inspection(f.results(true)),key,200);
+        assertThat(inspectionCommand(f.staff,inspectionCommand(key),f.staffId,true,200).get("result")).isEqualTo(result);
+        assertThat(db.queryForObject("SELECT count(*) FROM inspections WHERE property_id=?",Integer.class,f.site)).isEqualTo(1);
+    }
+    @Test void cancelledReviewCannotBeExecutedByLateRequestButAnotherFreshReviewIsAllowed()throws Exception{
+        UUID id=UUID.fromString(f.staff.post(f.path("/inspections"),f.inspection(f.results(true)),200).get("id").asText());String key=UUID.randomUUID().toString();var body=Map.of("note","独立复核");
+        inspectionCommand(f.manager,reviewCommand(id,key),f.managerId,true,200);
+        assertThat(f.manager.post(f.path("/inspections/"+id+"/review"),body,key,409).get("code").asText()).isEqualTo("COMMAND_CANCELLED");
+        assertThat(db.queryForObject("SELECT status FROM inspections WHERE id=?",String.class,id)).isEqualTo("REVIEW");
+        var result=f.manager.post(f.path("/inspections/"+id+"/review"),body,200);
+        assertThat(inspectionCommand(f.manager,reviewCommand(id,key),f.managerId,false,200).get("state").asText()).isEqualTo("CANCELLED");
+        assertThat(result.get("status").asText()).isEqualTo("ACCEPTED");
+    }
+    @Test void inspectionCancellationAndConcurrentSubmitHaveOneAuthoritativeOutcome()throws Exception{
+        String key=UUID.randomUUID().toString(),body=json.writeValueAsString(f.inspection(f.results(true)));var gate=new CountDownLatch(1);var executor=Executors.newFixedThreadPool(2);
+        try{
+            var submitted=executor.submit(()->{gate.await();return f.staff.raw("POST",f.path("/inspections"),body,key,true,"application/json",f.staffId);});
+            var cancelled=executor.submit(()->{gate.await();return f.staff.raw("POST",inspectionCommand(key)+"/cancel",null,null,true,null,f.staffId);});gate.countDown();
+            var submit=submitted.get(20,TimeUnit.SECONDS);var cancel=cancelled.get(20,TimeUnit.SECONDS);assertThat(cancel.statusCode()).as(cancel.body()).isEqualTo(200);
+            var outcome=json.readTree(cancel.body());int count=db.queryForObject("SELECT count(*) FROM inspections WHERE property_id=?",Integer.class,f.site);
+            if("COMMITTED".equals(outcome.get("state").asText())){assertThat(submit.statusCode()).isEqualTo(200);assertThat(count).isEqualTo(1);assertThat(outcome.get("result")).isEqualTo(json.readTree(submit.body()));}
+            else{assertThat(outcome.get("state").asText()).isEqualTo("CANCELLED");assertThat(submit.statusCode()).isEqualTo(409);assertThat(count).isZero();}
+        }finally{executor.shutdownNow();}
+    }
+    @Test void inspectionReceiptsDenyRevokedMembershipAndReassignedCleaningTask()throws Exception{
+        UUID standard=f.cleaningTemplate(),task=f.cleaningConfigured(standard);f.staff.post(f.cleaningPath(task)+"/start",Map.of("version",f.cleaningVersion(task)),200);String key=UUID.randomUUID().toString();
+        f.staff.post(f.path("/inspections"),f.cleaningCheck(task,standard,"SELF",true),key,200);
+        inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,200);
+        db.update("UPDATE tasks SET assignee_id=? WHERE id=?",f.supervisorId,task);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,404);
+        db.update("UPDATE memberships SET enabled=false WHERE property_id=? AND user_id=?",f.site,f.staffId);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,false,403);
+    }
+    @Test void inspectionExpectedActorMismatchPreventsSubmissionReviewAndCancellation()throws Exception{
+        String key=UUID.randomUUID().toString();
+        assertThat(f.staff.raw("POST",f.path("/inspections"),json.writeValueAsString(f.inspection(f.results(true))),key,true,"application/json",f.managerId).statusCode()).isEqualTo(409);
+        inspectionCommand(f.staff,inspectionCommand(key),f.managerId,true,409);
+        assertThat(db.queryForObject("SELECT count(*) FROM inspections WHERE property_id=?",Integer.class,f.site)).isZero();
+        UUID id=UUID.fromString(f.staff.post(f.path("/inspections"),f.inspection(f.results(true)),200).get("id").asText());
+        assertThat(f.manager.raw("POST",f.path("/inspections/"+id+"/review"),json.writeValueAsString(Map.of("note","账号已经变化")),key,true,"application/json",f.staffId).statusCode()).isEqualTo(409);
+        assertThat(db.queryForObject("SELECT status FROM inspections WHERE id=?",String.class,id)).isEqualTo("REVIEW");
+    }
+    @Test void inspectionCommandEndpointsValidateKeysHeadersAndCrossPropertyTargets()throws Exception{
+        inspectionCommand(f.staff,inspectionCommand("bad"),f.staffId,false,400);f.staff.get(inspectionCommand(UUID.randomUUID().toString()),400);
+        inspectionCommand(f.manager,reviewCommand(UUID.randomUUID(),UUID.randomUUID().toString()),f.managerId,false,404);
+        String key=UUID.randomUUID().toString();db.update("UPDATE memberships SET enabled=false WHERE property_id=? AND user_id=?",f.site,f.staffId);inspectionCommand(f.staff,inspectionCommand(key),f.staffId,true,403);
+    }
     JsonNode actionReceipt(OperationsIntegrationTest.Session actor,UUID task,String kind,String key,UUID expected,int status)throws Exception{
         var response=actor.raw("GET",actionReceipt(task,kind,key),null,null,false,null,expected);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(status);

@@ -32,26 +32,22 @@ class Idempotency {
         catch(com.fasterxml.jackson.core.JsonProcessingException|java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
     void validateKey(String key){if(key==null||!key.matches("[A-Za-z0-9_-]{8,100}"))throw ApiException.invalid("需要8—100位的有效 Idempotency-Key");}
-    Map<String,Object> taskReceipt(Access.Scope scope,String key){
-        validateKey(key);
-        var rows=db.queryForList("SELECT state,response::text AS response FROM idempotency_records WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation='TASK_CREATE' AND request_key=?",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),key);
-        if(rows.isEmpty())return Map.of("state","NOT_FOUND");
-        return receipt(rows.getFirst());
-    }
+    Map<String,Object> taskReceipt(Access.Scope scope,String key){return operationReceipt(scope,"TASK_CREATE",key);}
     Map<String,Object> operationReceipt(Access.Scope scope,String operation,String key){
         validateKey(key);
         var rows=db.queryForList("SELECT state,response::text AS response FROM idempotency_records WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation=? AND request_key=?",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),operation,key);
         return rows.isEmpty()?Map.of("state","NOT_FOUND"):receipt(rows.getFirst());
     }
-    Map<String,Object> cancelTaskCommand(Access.Scope scope,String key){
+    Map<String,Object> cancelTaskCommand(Access.Scope scope,String key){return cancelOperation(scope,"TASK_CREATE",key);}
+    Map<String,Object> cancelOperation(Access.Scope scope,String operation,String key){
         validateKey(key);
-        // A cancellation inserts the same unique key as a create. An in-flight create must commit or
-        // roll back before this can proceed; a late create can never bypass the cancellation marker.
-        int inserted=db.update("INSERT INTO idempotency_records(tenant_id,property_id,actor_id,operation,request_key,request_hash,state,cancelled_at) VALUES(?,?,?,'TASK_CREATE',?,'CANCELLED_BEFORE_EXECUTION','CANCELLED',now()) ON CONFLICT DO NOTHING",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),key);
-        var row=db.queryForMap("SELECT state,response::text AS response FROM idempotency_records WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation='TASK_CREATE' AND request_key=? FOR UPDATE",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),key);
+        // Cancellation shares the command uniqueness constraint. It waits for an in-flight
+        // transaction and prevents any delayed request from executing after cancellation.
+        int inserted=db.update("INSERT INTO idempotency_records(tenant_id,property_id,actor_id,operation,request_key,request_hash,state,cancelled_at) VALUES(?,?,?,?,?,'CANCELLED_BEFORE_EXECUTION','CANCELLED',now()) ON CONFLICT DO NOTHING",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),operation,key);
+        var row=db.queryForMap("SELECT state,response::text AS response FROM idempotency_records WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation=? AND request_key=? FOR UPDATE",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),operation,key);
         if(row.get("response")!=null)return receipt(row);
         boolean changed=inserted==1||!"CANCELLED".equals(row.get("state"));
-        if(changed&&inserted==0)db.update("UPDATE idempotency_records SET state='CANCELLED',cancelled_at=now() WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation='TASK_CREATE' AND request_key=?",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),key);
+        if(changed&&inserted==0)db.update("UPDATE idempotency_records SET state='CANCELLED',cancelled_at=now() WHERE tenant_id=? AND property_id=? AND actor_id=? AND operation=? AND request_key=?",scope.actor().tenantId(),scope.propertyId(),scope.actor().id(),operation,key);
         return Map.of("state","CANCELLED","changed",changed);
     }
     private Map<String,Object> receipt(Map<String,Object> row){

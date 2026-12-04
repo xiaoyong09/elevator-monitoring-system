@@ -29,7 +29,8 @@ class InspectionController {
         var rows=s.manager()?db.queryForList(sql+" ORDER BY i.created_at DESC LIMIT 100",s.actor().tenantId(),propertyId):db.queryForList(sql+" AND i.inspector_id=? ORDER BY i.created_at DESC LIMIT 100",s.actor().tenantId(),propertyId,s.actor().id());
         for(var row:rows){row.put("results",read(row.get("results").toString()));row.put("photos",evidence.photos(s,(UUID)row.get("id")));try{row.put("template_snapshot",json.readValue(row.get("template_snapshot").toString(),Map.class));}catch(Exception e){throw new IllegalStateException(e);}}return rows;
     }
-    @PostMapping("/inspections") @Transactional Map<String,Object> submit(@PathVariable UUID propertyId,@RequestHeader(value="Idempotency-Key",required=false)String key,@Valid @RequestBody Submit r){
+    @PostMapping("/inspections") @Transactional Map<String,Object> submit(@PathVariable UUID propertyId,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody Submit r){
+        if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);
         if(r.patrolItemId()!=null)s.requireManager();
         return idem.execute(s,"INSPECTION_SUBMIT",key,r,()->{
@@ -88,7 +89,8 @@ class InspectionController {
             return Map.of("id",id,"status","REVIEW","defectTasks",defects);
         });
     }
-    @PostMapping("/inspections/{id}/review") @Transactional Map<String,Object> review(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@Valid @RequestBody Review r){
+    @PostMapping("/inspections/{id}/review") @Transactional Map<String,Object> review(@PathVariable UUID propertyId,@PathVariable UUID id,@RequestHeader(value="Idempotency-Key",required=false)String key,@RequestHeader(value="X-Expected-Actor",required=false)UUID expectedActor,@Valid @RequestBody Review r){
+        if(expectedActor!=null&&!expectedActor.equals(access.actor().id()))throw new ApiException(409,"ACTOR_CHANGED","登录账号已改变，请重新核对原请求");
         var s=access.scope(propertyId);s.requireManager();
         return idem.execute(s,"INSPECTION_REVIEW_"+id,key,r,()->{
         var cleaningTask=cleaning.inspectionTask(s,id);

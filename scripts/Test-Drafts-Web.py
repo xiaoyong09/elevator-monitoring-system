@@ -22,6 +22,7 @@ USERNAME = 'draft-' + STAMP
 TEMP = 'Temporary_' + uuid4().hex
 PERSONAL = 'Personal_' + uuid4().hex
 checks, errors = [], []
+worker_session = None
 
 
 def api(context, path, body=None, expected=200, headers=None):
@@ -41,7 +42,7 @@ def api_login(context, username, password):
     token = context.request.get(BASE + '/api/auth/csrf').json()
     response = context.request.post(BASE + '/api/auth/login', form={'username': username, 'password': password},
                                     headers={token['header']: token['token']})
-    assert response.ok, 'Development login failed'
+    assert response.ok, f"Development login failed: HTTP {response.status}, Retry-After={response.headers.get('retry-after','none')}"
 
 
 def page_in(context):
@@ -54,8 +55,14 @@ def page_in(context):
 
 
 def worker(browser, mobile=False):
-    context = browser.new_context(viewport={'width': 390, 'height': 844} if mobile else {'width': 1440, 'height': 1000})
-    api_login(context, USERNAME, PERSONAL)
+    global worker_session
+    context = browser.new_context(storage_state=worker_session, viewport={'width': 390, 'height': 844} if mobile else {'width': 1440, 'height': 1000})
+    # These scenarios need isolated browser storage, not fifteen new logins. Respect the
+    # production login limit; renew only after a logout or account replacement invalidates it.
+    me = context.request.get(BASE + '/api/auth/me')
+    if me.status != 200 or me.json()['username'] != USERNAME:
+        api_login(context, USERNAME, PERSONAL)
+        worker_session = context.storage_state()
     page = page_in(context)
     page.get_by_label('当前门店', exact=True).select_option(STORE_A)
     return context, page
