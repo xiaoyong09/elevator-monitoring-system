@@ -23,6 +23,7 @@ class RuntimeContext:
     work_order_service: object | None = None
     elevator_lifecycle_service: object | None = None
     voice_lab: object | None = None
+    project_notifications: object | None = None
 
 
 _fallback_runtime: RuntimeContext | None = None

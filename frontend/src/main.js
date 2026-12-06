@@ -156,4 +156,6 @@ app.use(createPinia())
 app.use(router)
 provideGlobalConfig({ locale: zhCn }, app, true)
 
-app.mount('#app')
+// Resolve the initial route before the shell starts its desktop subscriptions.
+// Otherwise an anonymous /m visit briefly loads cross-project desktop APIs.
+router.isReady().then(() => app.mount('#app'))

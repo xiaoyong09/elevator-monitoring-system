@@ -8,14 +8,15 @@
           </span>
           <div>
             <strong>电梯监控系统</strong>
-            <small>写入授权控制台</small>
+            <small>系统管理员控制台</small>
           </div>
         </div>
 
         <div class="login-copy">
-          <p>写入授权</p>
-          <h1 id="loginTitle">只为处置动作开启可写模式</h1>
-          <span>查看大屏和列表不需要登录；修改配置、分派工单、处理告警前，再用现场共享令牌授权。</span>
+          <p>管理员授权</p>
+          <h1 id="loginTitle">管理项目、设备与员工权限</h1>
+          <span>管理员使用操作令牌进入后台。启用项目隔离后，后台数据需要管理员授权；员工请使用独立账号登录手机端。</span>
+          <p><router-link to="/m">前往员工手机端 →</router-link></p>
         </div>
 
         <div class="access-grid" aria-label="授权说明">
@@ -39,8 +40,8 @@
       <section class="login-panel" aria-label="写入授权登录">
         <div class="login-header">
           <p>当前浏览器</p>
-          <h2>写入授权登录</h2>
-          <span>输入共享操作令牌后，当前浏览器将切换到可写模式。</span>
+          <h2>管理员登录</h2>
+          <span>管理员令牌具备全平台权限，请勿分发给项目员工。</span>
         </div>
 
         <el-alert
@@ -80,7 +81,7 @@
 
           <div class="login-actions">
             <el-button type="primary" :loading="submitting" @click="submitLogin">
-              进入可写模式
+              进入管理后台
             </el-button>
             <el-button @click="goDashboard">
               返回看板
@@ -118,12 +119,12 @@ const accessNotes = [
   {
     label: '授权范围',
     value: '配置、工单、责任人',
-    detail: '只开放需要写入的操作入口',
+    detail: '管理员可管理全平台数据',
   },
   {
     label: '会话存储',
     value: '仅当前浏览器',
-    detail: '关闭或退出后重新校验令牌',
+    detail: '可主动退出并清除本地令牌',
   },
   {
     label: '处置署名',

@@ -419,6 +419,7 @@ const navigationGroups = [
     label: '系统管理',
     items: [
       { path: '/audit', label: '审计日志', hint: '操作追踪', icon: ScrollText },
+      { path: '/project-access', label: '项目与员工', hint: '手机端与通知权限', icon: UsersRound },
       { path: '/settings', label: '系统配置', hint: '平台参数', icon: Settings },
       { path: '/voice-lab', label: '语音联调', hint: '办公室模拟测试', icon: Settings },
     ],

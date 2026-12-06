@@ -38,6 +38,9 @@ class DatabaseService:
         self._diagnostics = dict(connection_failures=0, busy_errors=0, max_transaction_ms=0.0, max_write_wait_ms=0.0)
         self._ensure_dir()
         self._init_db()
+        from .project_access import ProjectAccessStore
+        self.project_access = ProjectAccessStore(self)
+        self.project_access.init_schema()
 
     def _ensure_dir(self):
         os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
@@ -268,6 +271,7 @@ class DatabaseService:
                     datetime.now().isoformat(),
                 ),
             )
+            cursor.execute('INSERT OR IGNORE INTO access_elevator_projects VALUES (?,?)', (elevator.id, 'default'))
             return True
 
     def create_assignee(
@@ -506,6 +510,7 @@ class DatabaseService:
                     datetime.now().isoformat(),
                 ),
             )
+            self.project_access.register_alarm(conn, alarm)
             return True
 
     def get_alarm(self, alarm_id: str) -> Optional[Alarm]:
@@ -519,6 +524,7 @@ class DatabaseService:
 
     def save_work_order(self, work_order: WorkOrder) -> bool:
         with self._get_connection(write=True) as conn:
+            self.project_access.reconcile_work_order(conn, work_order)
             cursor = conn.cursor()
             cursor.execute(
                 """

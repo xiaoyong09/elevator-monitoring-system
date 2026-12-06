@@ -189,6 +189,9 @@ def test_database_service_serializes_overlapping_writes(monkeypatch):
     temp_dir = make_test_dir("runtime-db-write-lock")
     db_path = temp_dir / "runtime-db-write-lock.db"
     db_service = DatabaseService(str(db_path))
+    # This fake measures the database write lock only; project ownership and
+    # notification transactions are covered using real SQLite in access tests.
+    monkeypatch.setattr(db_service.project_access, 'register_alarm', lambda _conn, _alarm: None)
 
     active = {"count": 0, "max": 0}
     active_lock = threading.Lock()

@@ -40,15 +40,16 @@ def test_api_system_health_does_not_query_monitor_status():
         response = client.get("/api/system/health")
 
         assert response.status_code == 200
-        assert response.json() == {
-            "status": "healthy",
-            "services": {
+        payload = response.json()
+        assert payload['status'] == 'healthy'
+        assert payload['services'] == {
                 "database": True,
                 "alarm": True,
                 "voice": True,
                 "elevator": True,
-            },
         }
+        assert isinstance(payload['database_diagnostics'], dict)
+        assert payload.get('event_loop_lag_ms', 0) >= 0
     finally:
         if had_runtime:
             main_module.app.state.runtime = previous_runtime

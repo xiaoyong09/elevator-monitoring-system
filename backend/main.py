@@ -16,6 +16,8 @@ from fastapi import Depends, Request
 from backend.services.auth_service import require_write_access
 from backend.api.voice_lab import router as voice_lab_router
 from backend.api.smoking import router as smoking_router
+from backend.api.project_access import router as project_access_router
+from backend.services.project_access_guard import ProjectAccessGuard
 from backend.services.runtime_health import RuntimeHealth
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -288,6 +290,10 @@ async def lifespan(app: FastAPI):
     )
     bind_runtime(app, runtime)
     bind_fallback_runtime(runtime)
+    from backend.services.project_notifications import ProjectNotificationWorker
+    if getattr(db_service, 'project_access', None) is not None:
+        runtime.project_notifications = ProjectNotificationWorker(db_service.project_access)
+        runtime.project_notifications.start()
     if getattr(elevator_service, 'smoking', None):
         elevator_service.smoking.voice_getter = lambda: get_runtime_optional(app).voice_service
     print("[OK] 电梯服务初始化完成")
@@ -367,6 +373,8 @@ async def lifespan(app: FastAPI):
     active_voice_service = runtime.voice_service if runtime else voice_service
     if runtime and runtime.voice_lab:
         runtime.voice_lab.close()
+    if runtime and runtime.project_notifications:
+        await run_in_threadpool(runtime.project_notifications.stop)
     auto_reminder_stop.set()
     try:
         await auto_reminder_task
@@ -395,6 +403,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(ProjectAccessGuard)
 
 app.include_router(elevators_router)
 app.include_router(voice_lab_router)
@@ -409,6 +418,7 @@ app.include_router(work_orders_router)
 app.include_router(elevator_lifecycle_router)
 app.include_router(wechat_router)
 app.include_router(validation_router)
+app.include_router(project_access_router)
 
 dist_dir = FRONTEND_DIST
 if dist_dir.exists():

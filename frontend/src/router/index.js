@@ -126,6 +126,8 @@ function getSafeRedirectTarget(value, fallback = '/') {
 }
 
 export const routes = [
+  { path: '/m', name: 'MobileAlarms', component: () => import('../views/MobileAlarms.vue'), meta: { title: '员工手机端', hideShell: true, mobile: true } },
+  { path: '/project-access', name: 'ProjectAccess', component: () => import('../views/ProjectAccess.vue'), meta: { title: '项目与员工', requiresWriteAccess: true } },
   {
     path: '/voice-lab', name: 'VoiceLab', component: () => import('../views/VoiceLab.vue'),
     meta: { title: '语音联调', requiresWriteAccess: true },
@@ -270,6 +272,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  if (to.meta?.mobile) return true
   const authStore = useAuthStore()
   const shouldRefresh = to.path === '/login' || to.meta?.requiresWriteAccess || !authStore.ready
 

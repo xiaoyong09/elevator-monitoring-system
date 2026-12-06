@@ -86,8 +86,10 @@ def test_system_config_cors_origins_are_used_for_allowlist():
     assert "*" not in origins
 
 
-def test_repository_system_json_does_not_embed_test_runtime_state():
-    config_path = ROOT / "config" / "system.json"
+def test_repository_config_template_does_not_embed_test_runtime_state():
+    # Live system.json is ignored and may contain a valid field password.
+    # Verify the public template instead of inspecting deployment credentials.
+    config_path = ROOT / "config" / "system.example.json"
     payload = json.loads(config_path.read_text(encoding="utf-8"))
 
     assert payload["db_path"] == "./data/elevator.db"

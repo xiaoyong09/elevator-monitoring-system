@@ -11,6 +11,11 @@ vi.mock('vue-router', () => ({
 const { routes } = await import('./index')
 
 describe('router', () => {
+  it('keeps staff H5 outside desktop authentication and realtime subscriptions', () => {
+    const mobile = routes.find(route => route.path === '/m')
+    expect(mobile.meta).toMatchObject({ mobile: true, hideShell: true })
+    expect(mobile.meta.requiresWriteAccess).toBeUndefined()
+  })
   it('includes the login route', () => {
     const paths = routes.map((route) => route.path)
 

@@ -584,6 +584,13 @@ async def update_system_config(
     request: Request,
     _: None = Depends(require_write_access),
 ):
+    from ..services.project_access_guard import access_store
+    access = access_store(request)
+    if access and access.isolation_enabled() and (
+        req.auth_enabled is False or
+        (req.operator_token is not None and not req.operator_token.strip())
+    ):
+        raise HTTPException(409, '已启用项目隔离，请保留管理员登录和有效令牌；可设置新令牌进行轮换。')
     config = get_config(request)
     if not config:
         raise HTTPException(status_code=500, detail="配置未初始化")
