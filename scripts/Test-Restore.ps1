@@ -24,6 +24,12 @@ try {
         $opsPlacementIntegrity=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc (Get-Content (Join-Path $PSScriptRoot 'Supply-Reinstatement-Integrity.sql') -Raw)
         if($LASTEXITCODE -ne 0 -or $opsPlacementIntegrity.Trim() -ne '0'){throw 'Restored placement restoration evidence differs'}
     }
+    $opsRestorationQueueVersion=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc "SELECT EXISTS(SELECT 1 FROM flyway_schema_history WHERE version='90' AND success)"
+    if($LASTEXITCODE -ne 0){throw 'Restoration queue migration check failed'}
+    if($opsRestorationQueueVersion.Trim() -eq 't'){
+        $opsQueueIndex=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc "SELECT EXISTS(SELECT 1 FROM pg_index i JOIN pg_class idx ON idx.oid=i.indexrelid JOIN pg_class t ON t.oid=i.indrelid WHERE idx.relname='supply_restoration_queue' AND t.relname='cleaning_supply_reinstatements' AND i.indisvalid AND i.indisready)"
+        if($LASTEXITCODE -ne 0 -or $opsQueueIndex.Trim() -ne 't'){throw 'Restored restoration queue index differs'}
+    }
     $opsMaintenanceProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM maintenance_occurrences o JOIN tasks t ON t.id=o.task_id AND t.tenant_id=o.tenant_id AND t.property_id=o.property_id WHERE t.category<>'MAINTENANCE' OR t.creation_executor<>'SYSTEM' OR t.created_by IS NOT NULL OR (o.plan_snapshot->>'asset_id')::uuid IS DISTINCT FROM t.asset_id OR (o.plan_snapshot->>'scheduled_at')::timestamptz IS DISTINCT FROM o.scheduled_at"
     if($LASTEXITCODE -ne 0 -or $opsMaintenanceProblems.Trim() -ne '0'){throw 'Restored maintenance source/period integrity checks failed'}
     $opsEffectiveReturnFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('stock_transfer_returned(uuid)') IS NOT NULL"
