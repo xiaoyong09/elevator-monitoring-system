@@ -89,6 +89,10 @@ try {
         if((Invoke-PilotSql $opsConfig "SELECT EXISTS(SELECT 1 FROM pg_index i JOIN pg_class idx ON idx.oid=i.indexrelid JOIN pg_class t ON t.oid=i.indrelid WHERE idx.relname='supply_restoration_queue' AND t.relname='cleaning_supply_reinstatements' AND i.indisvalid AND i.indisready)" $opsScratch).Trim() -ne 't'){throw 'Restored restoration queue index is missing or invalid.'}
         Write-Host 'Restoration queue scope and ordering index retained.'
     }
+    if((Invoke-PilotSql $opsConfig "SELECT to_regclass('public.material_return_reinstatements') IS NOT NULL" $opsScratch).Trim() -eq 't'){
+        if((Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Return-Reinstatement-Integrity.sql') -Raw) $opsScratch).Trim() -ne '0'){throw 'Restored return correction restorations differ.'}
+        Write-Host 'Return restorations retain original per-endpoint stock, counts, transfer capacity and immutable evidence.'
+    }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=(Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch) -join "`n" | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))
