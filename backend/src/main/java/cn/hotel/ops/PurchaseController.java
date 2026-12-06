@@ -25,6 +25,16 @@ class PurchaseController {
         var rows=db.queryForList(select(s)+" WHERE p.tenant_id=? AND p.property_id=?"+visible+" ORDER BY p.created_at DESC,p.id LIMIT 201",args.toArray());boolean truncated=rows.size()>200;
         return Map.of("records",truncated?rows.subList(0,200):rows,"truncated",truncated,"actorId",s.actor().id(),"canApprove",s.catalogAdmin(),"canReceive",s.stock());
     }
+    @GetMapping("/records") @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    Map<String,Object> records(@PathVariable UUID propertyId,@RequestParam(defaultValue="ALL")String status,@RequestParam(defaultValue="")String search,@RequestParam(defaultValue="0")int page){
+        var s=access.scope(propertyId);HistoryQueryController.validate(page,search);
+        if(!Set.of("ALL","DRAFT","SUBMITTED","RETURNED","APPROVED","PART_RECEIVED","RECEIVED","CANCELLED","CLOSED").contains(status))throw ApiException.invalid("未知采购状态");
+        var args=new ArrayList<Object>(List.of(s.actor().tenantId(),propertyId));String where=" WHERE p.tenant_id=? AND p.property_id=?";
+        if(!s.stock()){where+=" AND p.requester_id=?";args.add(s.actor().id());}
+        if(!"ALL".equals(status)){where+=" AND p.status=?";args.add(status);}if(!search.isBlank()){where+=" AND position(lower(?) in lower(p.purpose||' '||p.item_name||' '||p.item_code||' '||p.id::text))>0";args.add(search.trim());}
+        long total=db.queryForObject("SELECT count(*) FROM purchase_requests p"+where,Long.class,args.toArray());args.add(page*20);
+        var out=HistoryQueryController.result(db.queryForList(select(s)+where+" ORDER BY p.created_at DESC,p.id DESC LIMIT 20 OFFSET ?",args.toArray()),total,page);out.put("actorId",s.actor().id());out.put("canApprove",s.catalogAdmin());out.put("canReceive",s.stock());return out;
+    }
     @GetMapping("/{id}") Map<String,Object> detail(@PathVariable UUID propertyId,@PathVariable UUID id){
         var s=access.scope(propertyId);var row=access.one(select(s)+" WHERE p.tenant_id=? AND p.property_id=? AND p.id=?",s.actor().tenantId(),propertyId,id);visible(s,row);
         String price=s.stock()?",r.agreed_unit_price::text AS agreed_unit_price,(r.quantity*r.agreed_unit_price)::text AS agreed_value":"";

@@ -132,6 +132,7 @@ with sync_playwright() as p:
     nav(manager, '多店比较')
     expect(manager.get_by_role('button', name='SKU明细').nth(1)).to_be_visible()
     demo_name=next(p['name'] for p in context.request.get('http://127.0.0.1:5173/api/auth/me').json()['properties'] if p['code']=='DEMO-01')
+    manager.get_by_label('搜索比较门店',exact=True).fill(demo_name)
     manager.get_by_role('row').filter(has=manager.get_by_text(demo_name,exact=True)).get_by_role('button',name='SKU明细',exact=True).click()
     expect(manager.get_by_role('heading', name='追溯原始耗用流水', exact=True)).to_be_visible()
     expect(manager.get_by_text(TITLE+' 样例耗用', exact=True)).to_be_visible()

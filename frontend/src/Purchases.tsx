@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from './api';
 import type { Property, Reference, Row } from './api';
-import { Empty, Field, Message, Modal, useLoad, useMutation } from './ui';
+import { Empty, Field, Message, Modal, useLoad } from './ui';
+import { Pagination } from './RecordQueries';
+import { PurchaseRecovery,usePurchaseMutation } from './PurchaseRecovery';
 
 type Purchase={id:string;item_id:string;location_id:string;item_name:string;item_code:string;unit:string;requested_quantity:number;approved_quantity:number|null;received_quantity:number;purpose:string;expected_date:string;requester_id:string;requester_name:string;status:string;version:number;approver_name:string|null;approved_by:string|null;review_note:string|null;approval_note?:string|null;end_note:string|null;location_name:string;created_at:string;supplier_name?:string;order_reference?:string;budget_reference?:string;agreed_unit_price?:string;agreed_order_value?:string;receipts?:Row[]};
-type Data={records:Purchase[];truncated:boolean;actorId:string;canApprove:boolean;canReceive:boolean};
+type Data={records:Purchase[];truncated?:boolean;total:number;actorId:string;canApprove:boolean;canReceive:boolean};
 type Item={id:string;name:string;code:string;unit:string;enabled:boolean};
 const states:Record<string,string>={DRAFT:'草稿',SUBMITTED:'待批准',RETURNED:'已退回',APPROVED:'待收货',PART_RECEIVED:'部分收货',RECEIVED:'已收齐',CANCELLED:'已取消',CLOSED:'余量已关闭'};
 const num=(v:unknown)=>Number(v??0).toLocaleString('zh-CN',{maximumFractionDigits:4});
@@ -15,16 +17,20 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'
 const remaining=(p:Purchase)=>Number(p.approved_quantity||0)-Number(p.received_quantity);
 
 export function Purchases({property}:{property:Property}){
+  const [refresh,setRefresh]=useState(0);return <PurchaseRecovery property={property} onRecovered={()=>setRefresh(v=>v+1)}><PurchasePage key={refresh} property={property}/></PurchaseRecovery>;
+}
+function PurchasePage({property}:{property:Property}){
   const base=`/properties/${property.id}/purchases`;
   const [revision,setRevision]=useState(0),[edit,setEdit]=useState<{purchase:Purchase|null}|null>(null),[action,setAction]=useState<{p:Purchase;kind:string}|null>(null),[detail,setDetail]=useState<Purchase|null>(null),[error,setError]=useState('');
-  const {data,error:loadError}=useLoad<Data>(base,revision);
+  const [page,setPage]=useState(0),[search,setSearch]=useState(''),[status,setStatus]=useState('ALL');
+  const {data,error:loadError}=useLoad<Data>(base+'/records?'+new URLSearchParams({page:String(page),search,status}),revision);
   useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)setRevision(v=>v+1)},30000);return()=>clearInterval(timer)},[]);
   function done(){setEdit(null);setAction(null);setDetail(null);setRevision(v=>v+1)}
   async function read(p:Purchase){setError('');try{setDetail(await api<Purchase>(base+'/'+p.id))}catch(e){setError((e as Error).message)}}
   return <>
     <div className="info-banner"><span>先申请与独立批准，再由不同于批准人的库存岗位分批验收。申请或批准不会加库存；收货不表示发票匹配、付款完成或实际耗用。</span></div>
     <div className="section-actions"><p className="muted">{data?.canReceive?'本店采购与收货进度':'本人采购申请进度'} · 本轮按单物料、基本单位登记</p><div className="catalog-actions"><button className="secondary" onClick={()=>setRevision(v=>v+1)}>刷新采购</button><button className="primary" onClick={()=>setEdit({purchase:null})}>新建采购申请</button></div></div>
-    <Message error={error||loadError}/>
+    <div className="table-toolbar"><Field label="搜索采购物料、用途或单号"><input value={search} maxLength={100} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></Field><Field label="筛选采购状态"><select value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="ALL">全部状态</option>{Object.entries(states).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></Field></div><Message error={error||loadError}/>
     <div className="purchase-grid">{data?.records.map(p=><article className="panel purchase-card" key={p.id}>
       <div className="duty-heading"><h2>{p.item_name}</h2><span className={`tag ${['RECEIVED','CLOSED'].includes(p.status)?'closed':'review'}`}>{states[p.status]}</span></div><Summary p={p}/>
       {data.canReceive&&p.agreed_unit_price!==undefined&&p.agreed_unit_price!==null&&<p>供应商：{p.supplier_name}<br/>约定单价：{money(p.agreed_unit_price)} / {p.unit}<br/>订单验收上限金额：{money(p.agreed_order_value)}</p>}
@@ -35,7 +41,7 @@ export function Purchases({property}:{property:Property}){
         {data.canReceive&&['APPROVED','PART_RECEIVED'].includes(p.status)&&p.approved_by!==data.actorId&&<button className="primary compact" onClick={()=>setAction({p,kind:'receive'})}>分批验收收货</button>}
         {(['DRAFT','SUBMITTED','RETURNED'].includes(p.status)&&(data.canApprove||p.requester_id===data.actorId)||data.canApprove&&['APPROVED','PART_RECEIVED'].includes(p.status))&&<button className="secondary compact" onClick={()=>setAction({p,kind:'end'})}>{p.approved_quantity===null?'取消申请':'关闭未到余量'}</button>}
       </div>{data.canApprove&&p.status==='SUBMITTED'&&p.requester_id===data.actorId&&<p className="form-note">本人申请需另一位店长/HQ批准。</p>}{data.canReceive&&['APPROVED','PART_RECEIVED'].includes(p.status)&&p.approved_by===data.actorId&&<p className="form-note">您已批准此单，请由另一库存岗位验收收货。</p>}
-    </article>)}</div>{!data?.records.length&&<Empty>暂无有权查看的采购申请</Empty>}{data?.truncated&&<p className="message">仅显示最近200条采购，历史保留，完整分页待补齐。</p>}
+    </article>)}</div>{!data?.records.length&&<Empty>暂无有权查看的采购申请</Empty>}<Pagination page={page} total={data?.total} loading={!data} onChange={setPage}/>
     <p className="inbox-policy-note space-top">人民币基本单位单价，含税、不含运费。约定价格只用于本单验收金额，库存耗用报表继续使用原参考价口径。供应商及预算依据目前人工核对，没有自动下单、付款或预算扣减。</p>
     {edit&&<RequestForm base={base} property={property} p={edit.purchase} onClose={()=>setEdit(null)} onDone={done}/>}
     {action&&<ActionForm base={base} {...action} onClose={()=>setAction(null)} onDone={done}/>}
@@ -45,12 +51,12 @@ export function Purchases({property}:{property:Property}){
 function Summary({p}:{p:Purchase}){return <><p>{p.item_code} · 申请人 {p.requester_name}<br/>入库位：{p.location_name} · 期望到货 {p.expected_date}</p><dl className="purchase-quantities"><div><dt>申请</dt><dd>{num(p.requested_quantity)} {p.unit}</dd></div><div><dt>批准</dt><dd>{p.approved_quantity===null?'尚未批准':`${num(p.approved_quantity)} ${p.unit}`}</dd></div><div><dt>累计验收</dt><dd>{num(p.received_quantity)} {p.unit}</dd></div>{p.approved_quantity!==null&&<div><dt>{p.status==='CLOSED'?'关闭未到量':'待收数量'}</dt><dd>{num(remaining(p))} {p.unit}</dd></div>}</dl><p className="purchase-purpose">用途：{p.purpose}</p><p>批准人：{p.approver_name||'待批准'}</p></>}
 function RequestForm({base,property,p,onClose,onDone}:{base:string;property:Property;p:Purchase|null;onClose:()=>void;onDone:()=>void}){
   const {data:stock,error:stockError}=useLoad<{items:Item[]}>(`/properties/${property.id}/stock`),{data:ref,error:refError}=useLoad<Reference>(`/properties/${property.id}/reference`);
-  const [item,setItem]=useState(p?.item_id||''),[location,setLocation]=useState(p?.location_id||''),[error,setError]=useState(''),[busy,setBusy]=useState(false),mutate=useMutation();const selected=stock?.items.find(i=>i.id===item);
+  const [item,setItem]=useState(p?.item_id||''),[location,setLocation]=useState(p?.location_id||''),[error,setError]=useState(''),[busy,setBusy]=useState(false),mutate=usePurchaseMutation();const selected=stock?.items.find(i=>i.id===item);
   async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget),request={itemId:item,locationId:f.get('location'),quantity:Number(f.get('quantity')),purpose:f.get('purpose'),expectedDate:f.get('expected')};setBusy(true);setError('');try{await mutate(p?`${base}/${p.id}/edit`:base,p?{version:p.version,request,note:f.get('note')}:request);onDone()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
   return <Modal title={p?'编辑采购申请':'新建采购申请'} onClose={onClose}><form onSubmit={submit}><Field label="申请物料"><select required value={item} onChange={e=>setItem(e.target.value)}><option value="">请选择启用物料</option>{stock?.items.filter(i=>i.enabled).map(i=><option value={i.id} key={i.id}>{i.name} · {i.code} · {i.unit}</option>)}</select></Field><Field label="预定收货库位"><select required name="location" value={location} onChange={e=>setLocation(e.target.value)}><option value="">请选择启用库位</option>{ref?.locations.filter(l=>l.kind==='STORE').map(l=><option value={l.id} key={l.id}>{l.name}</option>)}</select></Field><div className="form-grid"><Field label="申请数量（基本单位）"><input name="quantity" type="number" min="0.001" step="0.001" max="999999999999" defaultValue={p?.requested_quantity} required/></Field><Field label="期望到货日期"><input name="expected" type="date" required defaultValue={p?.expected_date||today()}/></Field></div><p className="form-note">本次按 {selected?.unit||'物料基本单位'} 申请；包装数量请先换算。提交及批准均不提前加库存。</p><Field label="申请用途与需求依据"><textarea name="purpose" required rows={4} maxLength={2000} defaultValue={p?.purpose}/></Field>{p&&<Field label="修改依据"><textarea name="note" required rows={2} maxLength={1000}/></Field>}<Message error={error||stockError||refError}/><div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={busy||!item||!ref}>保存采购草稿</button></div></form></Modal>;
 }
 function ActionForm({base,p,kind,onClose,onDone}:{base:string;p:Purchase;kind:string;onClose:()=>void;onDone:()=>void}){
-  const [error,setError]=useState(''),[busy,setBusy]=useState(false),mutate=useMutation();
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false),mutate=usePurchaseMutation();
   const title=kind==='approve'?'核对并批准采购':kind==='receive'?'登记本批验收收货':kind==='submit'?'提交采购审批':kind==='return'?'退回采购申请':p.approved_quantity===null?'取消采购申请':'关闭未到货余量';
   async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);let body:Record<string,unknown>={version:p.version,note:f.get('note')};if(kind==='approve')body={...body,quantity:Number(f.get('quantity')),unitPrice:String(f.get('price')),supplierName:f.get('supplier'),orderReference:f.get('order'),budgetReference:f.get('budget')};if(kind==='receive')body={...body,quantity:Number(f.get('quantity')),deliveryReference:f.get('delivery')};setBusy(true);setError('');try{await mutate(`${base}/${p.id}/${kind}`,body);onDone()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
   return <Modal title={title} onClose={onClose}><form onSubmit={submit}><h3>{p.item_name}</h3><Summary p={p}/>{kind==='approve'&&<><Field label="批准数量（基本单位）"><input name="quantity" required type="number" min="0.001" step="0.001" max={p.requested_quantity} defaultValue={p.requested_quantity}/></Field><Field label="供应商名称（人工核对）"><input name="supplier" required maxLength={200}/></Field><Field label="人工采购订单编号"><input name="order" required maxLength={100}/></Field><Field label="预算核对依据"><input name="budget" required maxLength={300}/></Field><Field label="约定基本单位单价（含税、不含运费）"><input name="price" required type="number" min="0" step="0.0001" max="99999999999999"/></Field><p className="form-note">人民币单价按 {p.unit} 记录。批准锁定供应商、数量和约定价；没有自动下单、预算扣减、发票匹配或付款。</p></>}{kind==='receive'&&<><Field label="本批验收数量（基本单位）"><input name="quantity" required type="number" min="0.001" step="0.001" max={remaining(p)}/></Field><Field label="到货验收编号（本单唯一）"><input name="delivery" required maxLength={150} placeholder="送货单号及分批后缀，核对后登记"/></Field><p className="form-note">只登记本批已实际验收合格数量，最多 {num(remaining(p))} {p.unit}。确认后立即入指定库位；相同验收编号不可再次入库。</p></>}<Field label={kind==='receive'?'本批验收结果与凭证说明':kind==='approve'?'采购审核依据':'操作说明与原因'}><textarea name="note" rows={3} required maxLength={2000}/></Field>{kind==='end'&&<p className="form-note">结束仅阻止后续收货。保留原批准量、已收数量和流水，不冲回库存或虚构采购退款。</p>}<Message error={error}/><div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>返回</button><button className="primary" disabled={busy}>{kind==='receive'?'确认本批验收入库':kind==='approve'?'批准并锁定采购':kind==='submit'?'确认提交审批':kind==='return'?'确认退回申请':'确认结束采购'}</button></div></form></Modal>;

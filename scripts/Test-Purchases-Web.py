@@ -125,14 +125,18 @@ with sync_playwright() as p:
     stock.route('**/api/properties/*/purchases/*/receive',lose_response)
     dialog.get_by_role('button',name='确认本批验收入库',exact=True).click();expect(dialog.get_by_role('alert')).to_be_visible();assert balance()==4
     stock.unroute('**/api/properties/*/purchases/*/receive')
+    stock.reload();stock.wait_for_load_state('networkidle');enter(stock)
+    recovery=stock.locator('section[aria-label="采购原请求恢复"]')
+    expect(recovery).to_be_visible()
     with stock.expect_request(lambda r:r.method=='POST' and r.url.endswith('/receive')) as retry:
-        dialog.get_by_role('button',name='确认本批验收入库',exact=True).click()
-    expect(dialog).not_to_be_visible();assert retry.value.headers['idempotency-key']==captured[0];assert balance()==4
+        recovery.get_by_role('button',name='按原编号重试采购',exact=True).click()
+    expect(recovery).not_to_be_visible();assert retry.value.headers['idempotency-key']==captured[0];assert balance()==4
     detail=get(stock,base+'/'+order['id']);assert len(detail['receipts'])==1 and float(detail['receipts'][0]['agreed_unit_price'])==1.5
     assert stock.evaluate('document.documentElement.scrollWidth<=innerWidth+1');stock.screenshot(path=str(OUT/'39-purchase-receipt-mobile.png'),full_page=True)
     checks.append('Stockkeeper confirms four real units; a lost-response retry keeps the original key, one receipt and one four-unit inventory addition')
 
     dialog=receiving(stock,purpose,1,'DELIVERY-1');dialog.get_by_role('button',name='确认本批验收入库',exact=True).click();expect(dialog.get_by_role('alert')).to_contain_text('已登记');dialog.screenshot(path=str(OUT/'40-purchase-duplicate.png'));dialog.get_by_role('button',name='返回',exact=True).click()
+    stock.get_by_role('button',name='停止采购原请求',exact=True).click();expect(stock.locator('section[aria-label="采购原请求恢复"]')).not_to_be_visible()
     current=record(stock,purpose);response=raw_post(stock,base+'/'+order['id']+'/receive',{'version':current['version'],'quantity':7,'deliveryReference':'DELIVERY-OVER','note':'核对超收应被拒绝'})
     assert response.status==409 and balance()==4
     checks.append('A reused delivery acceptance reference and cumulative over-receipt are rejected without changing stock or approved quantities')

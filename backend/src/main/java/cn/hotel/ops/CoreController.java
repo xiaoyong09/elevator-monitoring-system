@@ -42,6 +42,9 @@ class CoreController {
     @GetMapping("/api/properties/{propertyId}/audit") List<Map<String,Object>> audit(@PathVariable UUID propertyId) {
         var s=access.scope(propertyId);s.requireManager();
         var rows=db.queryForList("SELECT a.id,a.action,a.object_id,a.details::text AS details,(EXISTS(SELECT 1 FROM linen_serial_quality_releases sq WHERE sq.release_id=a.object_id) OR EXISTS(SELECT 1 FROM linen_rewashes rw WHERE rw.id=a.object_id AND rw.identification_mode='SERIALIZED') OR EXISTS(SELECT 1 FROM linen_serial_disposals sd WHERE sd.disposal_id=a.object_id) OR EXISTS(SELECT 1 FROM linen_serial_shortages sh WHERE sh.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_acceptances fa WHERE fa.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_rewashes fr WHERE fr.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_disposals fd WHERE fd.id=a.object_id)) AS serial_quality,a.created_at,COALESCE(u.display_name,'系统') AS actor FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id WHERE a.tenant_id=? AND a.property_id=? ORDER BY a.created_at DESC LIMIT 100",s.actor().tenantId(),propertyId);
+        redact(s,rows);return rows;
+    }
+    void redact(Access.Scope s,List<Map<String,Object>> rows){
         for(var row:rows) {
             boolean serialQuality=Boolean.TRUE.equals(row.remove("serial_quality"));
             if(!s.catalogAdmin()&&(row.get("action").toString().startsWith("GROUP_REFERENCE_PRICE_")||row.get("action").toString().startsWith("COMPARISON_SCOPE_")||row.get("action").toString().startsWith("COMPARISON_ARCHIVE_")))row.put("details",Map.of("redacted",true,"message","集团价格依据仅店长/HQ可见"));
@@ -49,6 +52,19 @@ class CoreController {
             else if(!s.stock()&&(row.get("action").toString().startsWith("CONSUMPTION_REVIEW_")||row.get("action").toString().startsWith("ITEM_")||row.get("action").toString().startsWith("PURCHASE_")||row.get("action").toString().startsWith("LINEN_BILL_")||row.get("action").toString().startsWith("LINEN_CHARGE_")))row.put("details",Map.of("redacted",true,"message","该记录含物料或账务受限信息，当前岗位不可见"));
             else try{row.put("details",json.readValue(row.get("details").toString(),Map.class));}catch(Exception e){throw new IllegalStateException(e);}
         }
-        return rows;
+    }
+    @GetMapping("/api/properties/{propertyId}/audit-records")
+    @org.springframework.transaction.annotation.Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    Map<String,Object> auditPage(@PathVariable UUID propertyId,@RequestParam(defaultValue="")String search,@RequestParam(defaultValue="0")int page,@RequestParam(required=false)java.time.LocalDate start,@RequestParam(required=false)java.time.LocalDate end){
+        var s=access.scope(propertyId);s.requireManager();HistoryQueryController.validate(page,search);
+        if(start!=null&&(start.getYear()<1970||start.getYear()>2200)||end!=null&&(end.getYear()<1970||end.getYear()>2200)||start!=null&&end!=null&&end.isBefore(start))throw ApiException.invalid("请核对日期范围");
+        var args=new ArrayList<Object>(List.of(s.actor().tenantId(),propertyId));String where=" WHERE a.tenant_id=? AND a.property_id=?";
+        if(!search.isBlank()){where+=" AND position(lower(?) in lower(a.action||' '||a.object_id::text||' '||COALESCE(u.display_name,'系统')))>0";args.add(search.trim());}
+        var zone=java.time.ZoneId.of("Asia/Shanghai");
+        if(start!=null){where+=" AND a.created_at>=?";args.add(java.sql.Timestamp.from(start.atStartOfDay(zone).toInstant()));}
+        if(end!=null){where+=" AND a.created_at<?";args.add(java.sql.Timestamp.from(end.plusDays(1).atStartOfDay(zone).toInstant()));}
+        long total=db.queryForObject("SELECT count(*) FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id"+where,Long.class,args.toArray());args.add(page*20);
+        var rows=db.queryForList("SELECT a.id,a.action,a.object_id,a.details::text AS details,(EXISTS(SELECT 1 FROM linen_serial_quality_releases sq WHERE sq.release_id=a.object_id) OR EXISTS(SELECT 1 FROM linen_rewashes rw WHERE rw.id=a.object_id AND rw.identification_mode='SERIALIZED') OR EXISTS(SELECT 1 FROM linen_serial_disposals sd WHERE sd.disposal_id=a.object_id) OR EXISTS(SELECT 1 FROM linen_serial_shortages sh WHERE sh.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_acceptances fa WHERE fa.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_rewashes fr WHERE fr.id=a.object_id) OR EXISTS(SELECT 1 FROM linen_found_disposals fd WHERE fd.id=a.object_id)) AS serial_quality,a.created_at,COALESCE(u.display_name,'系统') AS actor FROM audit_events a LEFT JOIN app_users u ON u.id=a.actor_id"+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT 20 OFFSET ?",args.toArray());
+        redact(s,rows);return HistoryQueryController.result(rows,total,page);
     }
 }

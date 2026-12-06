@@ -32,6 +32,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Verify operational package guards
+        shell: pwsh
+        run: ./scripts/Test-ReadinessTools.ps1
       - name: Verify and build the release
         shell: pwsh
         run: ./scripts/Build-Release.ps1 -Destination .local/releases/ci
@@ -43,7 +46,7 @@ jobs:
           path: |
             .local/releases/ci/*.log
             .local/releases/ci/npm-audit.json
-            backend/target/surefire-reports/
+            .local/releases/ci/test-reports/
       - name: Save verified package
         uses: actions/upload-artifact@v4
         with:

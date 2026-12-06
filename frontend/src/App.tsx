@@ -1,4 +1,6 @@
 import { CleaningServiceExceptionQueue } from './CleaningServiceExceptions';
+import { AuditHistory } from './AuditHistory';
+import { clearPurchasePending } from './PurchaseRecovery';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Activity, CalendarClock, ArrowRight, Boxes, Building2, Check, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock3, FileClock, ImagePlus, Layers3, LayoutDashboard, LogOut, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
@@ -10,8 +12,8 @@ import { DutyShifts } from './DutyShifts';
 import { Handovers } from './Handovers';
 import { Sops } from './Sops';
 import { Purchases } from './Purchases';
-import { PurchaseBills } from './PurchaseBills';
-import { Linen } from './Linen';
+const PurchaseBills=lazy(()=>import('./PurchaseBills').then(m=>({default:m.PurchaseBills})));
+const Linen=lazy(()=>import('./Linen').then(m=>({default:m.Linen})));
 const ComparisonScopes=lazy(()=>import('./ComparisonScopes').then(m=>({default:m.ComparisonScopes})));
 const ConsumptionReviews=lazy(()=>import('./ConsumptionReviews').then(m=>({default:m.ConsumptionReviews})));
 const GroupReferencePrices=lazy(()=>import('./GroupReferencePrices').then(m=>({default:m.GroupReferencePrices})));
@@ -23,7 +25,7 @@ const Inspections=lazy(()=>import('./Inspections').then(m=>({default:m.Inspectio
 const CleaningTask=lazy(()=>import('./CleaningTask').then(m=>({default:m.CleaningTask})));
 import { SafetyReviewer } from './SafetyReviewer';
 import { Maintenance } from './Maintenance';
-import { Stock } from './Stock';
+const Stock=lazy(()=>import('./Stock').then(m=>({default:m.Stock})));
 const CleaningSupplyQueue=lazy(()=>import('./RoomSupplies').then(module=>({default:module.CleaningSupplyQueue})));
 import { CreateTask, DraftNotice } from './CreateTask';
 import { allowDraftUser, scrubDrafts } from './taskDraftStore';
@@ -55,26 +57,28 @@ function Login({onLogin}:{onLogin:(u:User)=>void}){
   return <main className="login"><section className="login-brand"><div className="brand"><span className="brand-mark"><Layers3/></span>栖序 <small>HOTEL OPERATIONS</small></div><div><p className="eyebrow">让管理回到现场</p><h1>每件事，<br/>有序落地。</h1><p>从员工的一次报事，到门店的一次改善。<br/>连接服务、品质、安全与物资。</p></div><span className="login-foot">酒店运营管理与 AI 辅助质检平台</span></section><section className="login-side"><form onSubmit={submit}><span className="eyebrow">欢迎回来</span><h2>登录运营工作台</h2><p className="muted">使用分配给您的员工账号</p><Field label="账号"><input name="username" autoComplete="username" required placeholder="请输入员工账号"/></Field><Field label="密码"><input name="password" type="password" autoComplete="current-password" required placeholder="请输入密码"/></Field><Message error={error}/><button className="primary wide" disabled={busy}>{busy?'正在登录…':'登录工作台'}<ArrowRight size={17}/></button><p className="login-note">账号由酒店管理员分配。<br/>如需开通权限，请联系管理人员。</p></form></section></main>
 }
 
+function preferredProperty(user:User){try{const saved=sessionStorage.getItem('hotel-property-choice-v1:'+user.tenantId+':'+user.id);return user.properties.find(p=>p.id===saved)?.id||user.properties[0]?.id||''}catch{return user.properties[0]?.id||''}}
 export default function App(){
   const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[propertyId,setPropertyId]=useState(''),[page,setPage]=useState('overview'),[version,setVersion]=useState(0),[create,setCreate]=useState(false),[detail,setDetail]=useState<string|null>(null),[error,setError]=useState(''),[passwordOpen,setPasswordOpen]=useState(false);
   const [patrolTarget,setPatrolTarget]=useState<string|null>(null);
+  useEffect(()=>{if(user&&propertyId&&user.properties.some(p=>p.id===propertyId)){try{sessionStorage.setItem('hotel-property-choice-v1:'+user.tenantId+':'+user.id,propertyId)}catch{/* unavailable storage */}}},[user,propertyId]);
   const draftUser=useRef<User|null>(null);draftUser.current=user;
   const draftPermissions=user?.properties.filter(p=>p.role_code!=='ADMINISTRATION').map(p=>p.id).sort().join(',')||'';
   useEffect(()=>{if(!user)return;allowDraftUser(user.id);void scrubDrafts(user.id,draftPermissions?draftPermissions.split(','):[]).catch(()=>{})},[user?.id,user?.tenantId,draftPermissions]);
-  useEffect(()=>{api<User>('/auth/me').then(u=>{setUser(u);setPropertyId(u.properties[0]?.id||'')}).catch(e=>{if(!(e instanceof ApiError&&e.status===401))setError(e.message)}).finally(()=>setLoading(false))},[]);
-  const reloadIdentity=useCallback(()=>{api<User>('/auth/me').then(u=>{const before=draftUser.current;if(before&&(before.id!==u.id||before.tenantId!==u.tenantId||before.properties.some(p=>!u.properties.some(n=>n.id===p.id&&n.role_code===p.role_code))||before.properties.some(p=>p.cleaning_reception&&!u.properties.some(next=>next.id===p.id&&next.cleaning_reception))))clearReceptionPending();setUser(u);setPropertyId(old=>u.properties.some(p=>p.id===old)?old:u.properties[0]?.id||'')}).catch(e=>{if(e instanceof ApiError&&e.status===401)setUser(null);else setError(e.message)})},[]);
+  useEffect(()=>{api<User>('/auth/me').then(u=>{setUser(u);setPropertyId(preferredProperty(u))}).catch(e=>{if(!(e instanceof ApiError&&e.status===401))setError(e.message)}).finally(()=>setLoading(false))},[]);
+  const reloadIdentity=useCallback(()=>{api<User>('/auth/me').then(u=>{const before=draftUser.current;if(before&&(before.id!==u.id||before.tenantId!==u.tenantId||before.properties.some(p=>!u.properties.some(n=>n.id===p.id&&n.role_code===p.role_code))||before.properties.some(p=>p.cleaning_reception&&!u.properties.some(next=>next.id===p.id&&next.cleaning_reception)))){clearReceptionPending();clearPurchasePending();}setUser(u);setPropertyId(old=>u.properties.some(p=>p.id===old)?old:u.properties[0]?.id||'')}).catch(e=>{if(e instanceof ApiError&&e.status===401)setUser(null);else setError(e.message)})},[]);
   useEffect(()=>{
-    const expired=()=>{clearReceptionPending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPasswordOpen(false);setDetail(null);setCreate(false);setError('登录状态已失效，请重新登录。')};
-    const scrubbed=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.logout&&detail.userId===draftUser.current?.id){clearReceptionPending();setUser(null);setCreate(false);setDetail(null);setPasswordOpen(false)}};
-    const permissionChanged=()=>{clearReceptionPending();reloadIdentity()};
+    const expired=()=>{clearReceptionPending();clearPurchasePending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPasswordOpen(false);setDetail(null);setCreate(false);setError('登录状态已失效，请重新登录。')};
+    const scrubbed=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.logout&&detail.userId===draftUser.current?.id){clearReceptionPending();clearPurchasePending();setUser(null);setCreate(false);setDetail(null);setPasswordOpen(false)}};
+    const permissionChanged=()=>{clearReceptionPending();clearPurchasePending();reloadIdentity()};
     window.addEventListener('ops-draft-scrubbed',scrubbed);window.addEventListener('ops-session-expired',expired);window.addEventListener('ops-permissions-changed',permissionChanged);window.addEventListener('focus',reloadIdentity);
     return()=>{window.removeEventListener('ops-draft-scrubbed',scrubbed);window.removeEventListener('ops-session-expired',expired);window.removeEventListener('ops-permissions-changed',permissionChanged);window.removeEventListener('focus',reloadIdentity)};
   },[reloadIdentity]);
-  async function logout(){clearReceptionPending();try{if(draftUser.current)await scrubDrafts(draftUser.current.id);await api('/auth/logout',{method:'POST'});setUser(null);setPropertyId('');setPasswordOpen(false)}catch(e){setError((e as Error).message)}}
-  function passwordDone(){clearReceptionPending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPropertyId('');setPasswordOpen(false);setError('密码已更新，请使用新密码重新登录。')}
+  async function logout(){clearReceptionPending();clearPurchasePending();try{if(draftUser.current)await scrubDrafts(draftUser.current.id);await api('/auth/logout',{method:'POST'});setUser(null);setPropertyId('');setPasswordOpen(false)}catch(e){setError((e as Error).message)}}
+  function passwordDone(){clearReceptionPending();clearPurchasePending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPropertyId('');setPasswordOpen(false);setError('密码已更新，请使用新密码重新登录。')}
   const refresh=useCallback(()=>{reloadIdentity();setVersion(v=>v+1)},[reloadIdentity]);const closeCreate=useCallback(()=>setCreate(false),[]),closeDetail=useCallback(()=>setDetail(null),[]);
   if(loading)return <div className="initial">正在连接运营工作台…</div>;
-  if(!user)return <><Message error={error}/><Login onLogin={u=>{setUser(u);setPropertyId(u.properties[0]?.id||'');setPage(isManager(u.properties[0])?'overview':'tasks')}}/></>;
+  if(!user)return <><Message error={error}/><Login onLogin={u=>{setUser(u);setPropertyId(preferredProperty(u));setPage(isManager(u.properties[0])?'overview':'tasks')}}/></>;
   if(user.passwordChangeRequired)return <main className="credential-page"><section className="panel"><PasswordChange forced onDone={passwordDone} onCancel={logout}/></section></main>;
   const property=user.properties.find(p=>p.id===propertyId);
   if(!property)return <div className="credential-page"><section className="panel password-form"><h2>当前没有有效门店授权</h2><p className="form-intro">请联系管理员开通或续期，历史记录仍保留。</p><button className="secondary" onClick={reloadIdentity}>刷新授权</button><button className="secondary" onClick={logout}>退出登录</button></section></div>;
@@ -89,10 +93,10 @@ export default function App(){
     {['tasks','workbench'].includes(selected.id)&&<CleaningServiceExceptionQueue property={property} openTask={setDetail}/>}
     {selected.id==='tasks'&&<Tasks property={property} open={setDetail}/>}
     {selected.id==='reception'&&<Suspense fallback={<p>正在读取清洁交接…</p>}><CleaningReception property={property} userId={user.id} openTask={setDetail}/></Suspense>}
-    {selected.id==='stock'&&<Stock property={property} refresh={refresh}/>}
+    {selected.id==='stock'&&<Suspense fallback={<p>正在读取库存…</p>}><Stock property={property} refresh={refresh}/></Suspense>}
     {selected.id==='purchases'&&<Purchases property={property}/>}
-    {selected.id==='bills'&&<PurchaseBills property={property}/>}
-    {selected.id==='linen'&&<Linen property={property}/>}
+    {selected.id==='bills'&&<Suspense fallback={<p>正在读取采购账单…</p>}><PurchaseBills property={property}/></Suspense>}
+    {selected.id==='linen'&&<Suspense fallback={<p>正在读取布草记录…</p>}><Linen property={property}/></Suspense>}
     {selected.id==='maintenance'&&<Maintenance property={property} open={setDetail}/>}
     {selected.id==='assets'&&<Assets property={property} refresh={refresh}/>}
     {selected.id==='findings'&&<Findings property={property} open={setDetail} refresh={refresh}/>}
@@ -159,7 +163,4 @@ function AssetModal({property,onClose,onDone}:{property:Property;onClose:()=>voi
   return <Modal title="登记设备" onClose={onClose}><form onSubmit={submit}><div className="form-grid"><Field label="设备名称"><input name="name" maxLength={150} required/></Field><Field label="设备编码"><input name="code" maxLength={60} required/></Field><Field label="位置"><select name="location" required>{data?.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></Field><Field label="保修截止"><input name="warranty" type="date"/></Field></div><Field label="型号"><input name="model" maxLength={200}/></Field><Message error={error}/><div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>取消</button><button className="primary" disabled={busy||!data}>保存设备</button></div></form></Modal>
 }
 
-function Audit({property}:{property:Property}){
-  const {data,error}=useLoad<Row[]>(`/properties/${property.id}/audit`);
-  return <section className="panel"><div className="panel-heading"><div><h2>操作审计</h2><p>保留操作者、对象、动作与业务时刻</p></div></div><Message error={error}/><div className="table-wrap"><table><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象编号</th><th>记录</th></tr></thead><tbody>{data?.map(r=><tr key={text(r.id)}><td>{date(r.created_at)}</td><td>{text(r.actor)}</td><td><code>{text(r.action)}</code></td><td><code>{text(r.object_id).slice(0,8)}</code></td><td className="audit-detail">{typeof r.details==='object'?JSON.stringify(r.details):text(r.details)}</td></tr>)}</tbody></table></div>{!data?.length&&<Empty>尚无操作审计记录，创建或处理业务后自动产生。</Empty>}<div className="panel-foot">当前显示最近100条 · 审计记录不能通过业务界面修改或删除</div></section>
-}
+function Audit({property}:{property:Property}){return <AuditHistory property={property}/>}
