@@ -71,6 +71,7 @@ try {
     if($opsManifest.counts.psobject.Properties.Name -contains 'material_omitted_reversals'){
         $opsHasReinstatements=(Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL" $opsScratch).Trim() -eq 't'
         $opsReversalIntegrity=if($opsHasReinstatements){'Omitted-Reversal-With-Reinstatements-Integrity.sql'}else{'Omitted-Reversal-Integrity.sql'}
+    if((Invoke-PilotSql $opsConfig "SELECT to_regclass('public.cleaning_supply_reinstatements') IS NOT NULL" $opsScratch).Trim() -eq 't'){$opsReversalIntegrity='Omitted-Reversal-With-Placement-Reinstatements-Integrity.sql'}
         $opsOmittedReversalProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot $opsReversalIntegrity) -Raw) $opsScratch
         if($opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting corrections or count-aware stock treatment differ.'}
         if($opsHasReinstatements){
@@ -79,6 +80,10 @@ try {
             Write-Host 'Append-only omitted correction reinstatements, net quantities and original evidence verified.'
         }
         Write-Host 'Omitted posting corrections, restored shortages and count-aware stock adjustments verified.'
+    }
+    if((Invoke-PilotSql $opsConfig "SELECT to_regclass('public.cleaning_supply_reinstatements') IS NOT NULL" $opsScratch).Trim() -eq 't'){
+        if((Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Supply-Reinstatement-Integrity.sql') -Raw) $opsScratch).Trim() -ne '0'){throw 'Restored placement restorations differ.'}
+        Write-Host 'Placement restorations retain net consumption, shortage, original evidence and count-aware stock.'
     }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
     $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json

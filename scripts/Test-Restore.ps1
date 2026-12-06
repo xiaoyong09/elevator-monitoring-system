@@ -18,6 +18,12 @@ try {
     if($LASTEXITCODE -ne 0){throw 'Restore failed'}
     $opsProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT (SELECT count(*) FROM stock_balances WHERE quantity<0)+(SELECT count(*) FROM findings f LEFT JOIN tasks t ON t.id=f.task_id AND t.tenant_id=f.tenant_id AND t.property_id=f.property_id WHERE t.id IS NULL)"
     if($LASTEXITCODE -ne 0 -or $opsProblems.Trim() -ne '0'){throw 'Restored business integrity checks failed'}
+    $opsHasPlacementRestorations=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc "SELECT to_regclass('public.cleaning_supply_reinstatements') IS NOT NULL"
+    if($LASTEXITCODE -ne 0){throw 'Restoration schema check failed'}
+    if($opsHasPlacementRestorations.Trim() -eq 't'){
+        $opsPlacementIntegrity=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc (Get-Content (Join-Path $PSScriptRoot 'Supply-Reinstatement-Integrity.sql') -Raw)
+        if($LASTEXITCODE -ne 0 -or $opsPlacementIntegrity.Trim() -ne '0'){throw 'Restored placement restoration evidence differs'}
+    }
     $opsMaintenanceProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT count(*) FROM maintenance_occurrences o JOIN tasks t ON t.id=o.task_id AND t.tenant_id=o.tenant_id AND t.property_id=o.property_id WHERE t.category<>'MAINTENANCE' OR t.creation_executor<>'SYSTEM' OR t.created_by IS NOT NULL OR (o.plan_snapshot->>'asset_id')::uuid IS DISTINCT FROM t.asset_id OR (o.plan_snapshot->>'scheduled_at')::timestamptz IS DISTINCT FROM o.scheduled_at"
     if($LASTEXITCODE -ne 0 -or $opsMaintenanceProblems.Trim() -ne '0'){throw 'Restored maintenance source/period integrity checks failed'}
     $opsEffectiveReturnFunction=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('stock_transfer_returned(uuid)') IS NOT NULL"
@@ -816,6 +822,7 @@ SELECT
         $opsHasReinstatements=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL"
         if($LASTEXITCODE -ne 0){throw 'Cannot detect effective corrections for placement integrity'}
         if($opsHasReinstatements.Trim() -eq 't'){$opsPlacementSql=$opsPlacementSql.Replace('sum(r.quantity) FROM material_omitted_reversals','sum(material_omitted_reversal_effective(r.id)) FROM material_omitted_reversals')}
+        if($opsHasPlacementRestorations.Trim() -eq 't'){$opsPlacementSql=$opsPlacementSql.Replace('sum(c.quantity) FROM cleaning_supply_placement_reversals','sum(cleaning_supply_reversal_effective(c.id)) FROM cleaning_supply_placement_reversals')}
         $opsPlacementProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsPlacementSql
         if($LASTEXITCODE -ne 0 -or $opsPlacementProblems.Trim() -ne '0'){throw 'Restored placement reversals, original-store credits, effective shortages or original-period consumption evidence is inconsistent'}
         Write-Host 'Placement reversals retain immutable originals, independent approval, exact original-store/reference-price credits, effective shortages, net consumption, frozen acceptance and audit/outbox.'
@@ -923,6 +930,7 @@ SELECT
         $opsReinstatementSupport=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL"
         if($LASTEXITCODE -ne 0){throw 'Cannot detect reinstatement support'}
         $opsReversalIntegrity=if($opsReinstatementSupport.Trim() -eq 't'){'Omitted-Reversal-With-Reinstatements-Integrity.sql'}else{'Omitted-Reversal-Integrity.sql'}
+        if($opsHasPlacementRestorations.Trim() -eq 't'){$opsReversalIntegrity='Omitted-Reversal-With-Placement-Reinstatements-Integrity.sql'}
         $opsOmittedReversalSql=Get-Content (Join-Path $PSScriptRoot $opsReversalIntegrity) -Raw
         $opsOmittedReversalProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedReversalSql
         if($LASTEXITCODE -ne 0 -or $opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting correction evidence differs'}

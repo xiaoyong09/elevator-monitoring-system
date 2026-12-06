@@ -1,6 +1,7 @@
 import { CleaningServiceExceptionQueue } from './CleaningServiceExceptions';
 import { AuditHistory } from './AuditHistory';
 import { clearPurchasePending } from './PurchaseRecovery';
+import { clearSupplyRestorationPending } from './SupplyReinstatements';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Activity, CalendarClock, ArrowRight, Boxes, Building2, Check, CheckCircle2, ChevronDown, ClipboardCheck, ClipboardList, Clock3, FileClock, ImagePlus, Layers3, LayoutDashboard, LogOut, Plus, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
@@ -66,16 +67,16 @@ export default function App(){
   const draftPermissions=user?.properties.filter(p=>p.role_code!=='ADMINISTRATION').map(p=>p.id).sort().join(',')||'';
   useEffect(()=>{if(!user)return;allowDraftUser(user.id);void scrubDrafts(user.id,draftPermissions?draftPermissions.split(','):[]).catch(()=>{})},[user?.id,user?.tenantId,draftPermissions]);
   useEffect(()=>{api<User>('/auth/me').then(u=>{setUser(u);setPropertyId(preferredProperty(u))}).catch(e=>{if(!(e instanceof ApiError&&e.status===401))setError(e.message)}).finally(()=>setLoading(false))},[]);
-  const reloadIdentity=useCallback(()=>{api<User>('/auth/me').then(u=>{const before=draftUser.current;if(before&&(before.id!==u.id||before.tenantId!==u.tenantId||before.properties.some(p=>!u.properties.some(n=>n.id===p.id&&n.role_code===p.role_code))||before.properties.some(p=>p.cleaning_reception&&!u.properties.some(next=>next.id===p.id&&next.cleaning_reception)))){clearReceptionPending();clearPurchasePending();}setUser(u);setPropertyId(old=>u.properties.some(p=>p.id===old)?old:u.properties[0]?.id||'')}).catch(e=>{if(e instanceof ApiError&&e.status===401)setUser(null);else setError(e.message)})},[]);
+  const reloadIdentity=useCallback(()=>{api<User>('/auth/me').then(u=>{const before=draftUser.current;if(before&&(before.id!==u.id||before.tenantId!==u.tenantId||before.properties.some(p=>!u.properties.some(n=>n.id===p.id&&n.role_code===p.role_code))||before.properties.some(p=>p.cleaning_reception&&!u.properties.some(next=>next.id===p.id&&next.cleaning_reception)))){clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();}setUser(u);setPropertyId(old=>u.properties.some(p=>p.id===old)?old:u.properties[0]?.id||'')}).catch(e=>{if(e instanceof ApiError&&e.status===401)setUser(null);else setError(e.message)})},[]);
   useEffect(()=>{
-    const expired=()=>{clearReceptionPending();clearPurchasePending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPasswordOpen(false);setDetail(null);setCreate(false);setError('登录状态已失效，请重新登录。')};
-    const scrubbed=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.logout&&detail.userId===draftUser.current?.id){clearReceptionPending();clearPurchasePending();setUser(null);setCreate(false);setDetail(null);setPasswordOpen(false)}};
-    const permissionChanged=()=>{clearReceptionPending();clearPurchasePending();reloadIdentity()};
+    const expired=()=>{clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPasswordOpen(false);setDetail(null);setCreate(false);setError('登录状态已失效，请重新登录。')};
+    const scrubbed=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.logout&&detail.userId===draftUser.current?.id){clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();setUser(null);setCreate(false);setDetail(null);setPasswordOpen(false)}};
+    const permissionChanged=()=>{clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();reloadIdentity()};
     window.addEventListener('ops-draft-scrubbed',scrubbed);window.addEventListener('ops-session-expired',expired);window.addEventListener('ops-permissions-changed',permissionChanged);window.addEventListener('focus',reloadIdentity);
     return()=>{window.removeEventListener('ops-draft-scrubbed',scrubbed);window.removeEventListener('ops-session-expired',expired);window.removeEventListener('ops-permissions-changed',permissionChanged);window.removeEventListener('focus',reloadIdentity)};
   },[reloadIdentity]);
-  async function logout(){clearReceptionPending();clearPurchasePending();try{if(draftUser.current)await scrubDrafts(draftUser.current.id);await api('/auth/logout',{method:'POST'});setUser(null);setPropertyId('');setPasswordOpen(false)}catch(e){setError((e as Error).message)}}
-  function passwordDone(){clearReceptionPending();clearPurchasePending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPropertyId('');setPasswordOpen(false);setError('密码已更新，请使用新密码重新登录。')}
+  async function logout(){clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();try{if(draftUser.current)await scrubDrafts(draftUser.current.id);await api('/auth/logout',{method:'POST'});setUser(null);setPropertyId('');setPasswordOpen(false)}catch(e){setError((e as Error).message)}}
+  function passwordDone(){clearReceptionPending();clearPurchasePending();clearSupplyRestorationPending();if(draftUser.current)void scrubDrafts(draftUser.current.id).catch(()=>{});setUser(null);setPropertyId('');setPasswordOpen(false);setError('密码已更新，请使用新密码重新登录。')}
   const refresh=useCallback(()=>{reloadIdentity();setVersion(v=>v+1)},[reloadIdentity]);const closeCreate=useCallback(()=>setCreate(false),[]),closeDetail=useCallback(()=>setDetail(null),[]);
   if(loading)return <div className="initial">正在连接运营工作台…</div>;
   if(!user)return <><Message error={error}/><Login onLogin={u=>{setUser(u);setPropertyId(preferredProperty(u));setPage(isManager(u.properties[0])?'overview':'tasks')}}/></>;

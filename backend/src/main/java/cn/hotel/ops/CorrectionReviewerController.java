@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 class CorrectionReviewerController {
     private final Access access;private final JdbcTemplate db;private final CleaningWorkflow json;
     CorrectionReviewerController(Access a,JdbcTemplate d,CleaningWorkflow j){access=a;db=d;json=j;}
-    private static final Map<String,String> TABLES=Map.of("placement","cleaning_supply_placement_reversals","return","material_return_postings","omitted","material_omitted_reversals","reinstatement","material_omitted_reinstatements");
+    private static final Map<String,String> TABLES=Map.of("placement","cleaning_supply_placement_reversals","return","material_return_postings","omitted","material_omitted_reversals","reinstatement","material_omitted_reinstatements","placement-restoration","cleaning_supply_reinstatements");
     private static final Set<String> PARTICIPANTS=Set.of("originalActorId","originalRequesterId","originalApproverId","caseRequesterId","caseVerifierId","reversalRequesterId","reversalApproverId","counterId","approvedBy","requestedBy","decidedBy");
     @GetMapping("/{kind}/{id}") @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     ResponseEntity<Map<String,Object>> available(@PathVariable UUID propertyId,@PathVariable String kind,@PathVariable UUID id){

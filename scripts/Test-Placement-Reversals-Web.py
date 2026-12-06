@@ -374,6 +374,7 @@ with sync_playwright() as p:
         assert sum(float(r['quantity']) for r in report['records'])==3
         assert sum(float(r['original_quantity']) for r in report['records'])==6
         manager.locator('nav').get_by_role('button',name='多店比较',exact=True).click()
+        manager.get_by_label('搜索比较门店',exact=True).fill(SAMPLE)
         row=manager.get_by_role('row').filter(has=manager.get_by_text(SAMPLE,exact=True));row.get_by_role('button',name='SKU明细',exact=True).click()
         expect(manager.get_by_role('heading',name='追溯原始耗用流水',exact=True)).to_be_visible()
         expect(manager.get_by_text('原登记 3 · 已核实冲正 1（原期间净量）',exact=True)).to_be_visible()

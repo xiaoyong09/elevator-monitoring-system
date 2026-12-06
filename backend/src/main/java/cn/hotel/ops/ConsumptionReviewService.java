@@ -30,7 +30,7 @@ class ConsumptionReviewService {
     }
     JsonNode decode(String content){try{return json.readTree(content);}catch(Exception e){throw new IllegalStateException(e);}}
     String hash(String content){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
-    boolean sourceActor(Map<String,Object> record,UUID actor){for(var row:decode(record.get("source_content").toString())){if(actor.toString().equals(row.path("actorId").asText()))return true;for(var c:row.path("corrections"))if(actor.toString().equals(c.path("requestedBy").asText())||actor.toString().equals(c.path("decidedBy").asText()))return true;}return false;}
+    boolean sourceActor(Map<String,Object> record,UUID actor){for(var row:decode(record.get("source_content").toString())){if(actor.toString().equals(row.path("actorId").asText()))return true;for(var c:row.path("corrections")){if(actor.toString().equals(c.path("requestedBy").asText())||actor.toString().equals(c.path("decidedBy").asText()))return true;for(var x:c.path("placementReinstatements"))if(actor.toString().equals(x.path("requestedBy").asText())||actor.toString().equals(x.path("decidedBy").asText()))return true;}}return false;}
     Map<String,Object> summary(UUID tenant,UUID property,LocalDate start,LocalDate end){
         if(ChronoUnit.DAYS.between(start,end)>30||!end.isBefore(LocalDate.now(ZONE)))return summary("OUT_OF_SCOPE",null,null);
         var rows=db.queryForList("SELECT * FROM consumption_period_reviews WHERE tenant_id=? AND property_id=? AND start_date=? AND end_date=? AND status IN ('REVIEW','APPROVED')",tenant,property,start,end);
