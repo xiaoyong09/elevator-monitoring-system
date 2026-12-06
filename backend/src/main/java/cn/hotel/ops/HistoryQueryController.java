@@ -16,11 +16,12 @@ class HistoryQueryController {
         var s=access.scope(propertyId);validate(page,search);if(!Set.of("ALL","UNREAD","UNACKNOWLEDGED").contains(status))throw ApiException.invalid("未知通知筛选");
         var args=new ArrayList<Object>(List.of(s.actor().tenantId(),propertyId,s.actor().id()));String where=" WHERE n.tenant_id=? AND n.property_id=? AND n.recipient_id=?";
         if(!s.manager()){where+=" AND (t.created_by=? OR t.assignee_id=?)";args.add(s.actor().id());args.add(s.actor().id());}
+        long unread=db.queryForObject("SELECT count(*) FROM inbox_notifications n JOIN tasks t ON t.tenant_id=n.tenant_id AND t.property_id=n.property_id AND t.id=n.task_id"+where+" AND n.read_at IS NULL",Long.class,args.toArray());
         if("UNREAD".equals(status))where+=" AND n.read_at IS NULL";if("UNACKNOWLEDGED".equals(status))where+=" AND n.acknowledged_at IS NULL";
         if(!search.isBlank()){where+=" AND position(lower(?) in lower(t.title||' '||l.name||' '||n.kind))>0";args.add(search.trim());}
         String from=" FROM inbox_notifications n JOIN tasks t ON t.tenant_id=n.tenant_id AND t.property_id=n.property_id AND t.id=n.task_id JOIN locations l ON l.id=t.location_id"+where;
         long total=db.queryForObject("SELECT count(*)"+from,Long.class,args.toArray());args.add(page*20);
-        return result(db.queryForList("SELECT n.id,n.task_id,n.kind,n.created_at,n.read_at,n.acknowledged_at,t.title,t.status AS task_status,l.name AS location_name"+from+" ORDER BY n.created_at DESC,n.id DESC LIMIT 20 OFFSET ?",args.toArray()),total,page);
+        var out=result(db.queryForList("SELECT n.id,n.task_id,n.kind,n.created_at,n.read_at,n.acknowledged_at,t.title,t.status AS task_status,l.name AS location_name"+from+" ORDER BY n.created_at DESC,n.id DESC LIMIT 20 OFFSET ?",args.toArray()),total,page);out.put("unread",unread);return out;
     }
     @GetMapping("/notification-delivery-records") @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     Map<String,Object> deliveries(@PathVariable UUID propertyId,@RequestParam(defaultValue="ALL")String status,@RequestParam(defaultValue="")String search,@RequestParam(defaultValue="0")int page){
