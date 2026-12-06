@@ -1,0 +1,107 @@
+/* ============================================================
+   全局基础样式
+   仅包含重置、字体、全局通用工具类
+   主题相关样式由 admin-framework.css 统一管理
+   ============================================================ */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 通用卡片样式（使用主题变量） */
+.card {
+  background: var(--admin-surface, #ffffff);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--space-5, 20px);
+  box-shadow: var(--admin-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.06));
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-3, 12px);
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--admin-line-soft, #eaedf2);
+}
+
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--admin-text, #1a2332);
+}
+
+/* 状态标签（使用主题变量） */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 5px);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.status-online {
+  background: var(--admin-green-soft, rgba(15, 155, 110, 0.1));
+  color: var(--admin-green, #0f9b6e);
+}
+
+.status-offline {
+  background: var(--admin-fill-color, #eef4f6);
+  color: var(--admin-muted, #6d8090);
+}
+
+.status-alarm {
+  background: var(--admin-red-soft, rgba(212, 72, 90, 0.1));
+  color: var(--admin-red, #d4485a);
+}
+
+.status-running {
+  background: var(--admin-blue-soft, rgba(44, 117, 201, 0.1));
+  color: var(--admin-blue, #2c75c9);
+}
+
+.status-suspect {
+  background: var(--admin-amber-soft, rgba(201, 126, 16, 0.1));
+  color: var(--admin-amber, #c97e10);
+}
+
+/* 动画 */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.alarm-blink {
+  animation: blink 1s infinite;
+}
+
+/* 数字统计（使用主题变量） */
+.stat-value {
+  font-size: 32px;
+  font-weight: bold;
+  color: var(--admin-accent, #0a8b9c);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 14px;
+  color: var(--admin-muted, #6d8090);
+  margin-top: 5px;
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+  .sidebar {
+    display: none;
+  }
+}

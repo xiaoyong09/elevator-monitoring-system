@@ -1,0 +1,122 @@
+- generic [ref=e96] [box=0,0,1355,898]:
+  - generic [ref=e97] [box=12,10,1331,84]:
+    - generic "当前时间 2026年06月04日 17:34:11" [ref=e398] [box=12,10,292,84]:
+      - generic [ref=e100] [box=23,25,54,54]:
+        - generic [ref=e101] [box=35,30,29,22]: "04"
+        - generic [ref=e102] [box=39,64,21,10]: 06月
+      - generic [ref=e103] [box=91,19,203,66]:
+        - generic [ref=e104] [box=91,19,203,20]:
+          - generic [ref=e105] [box=91,21,36,16]: 星期四
+          - strong [ref=e106] [box=221,19,72,20]: 17:34:11
+        - generic [ref=e107] [box=91,43,203,17]:
+          - generic [ref=e108] [box=91,45,82,14]: 2026年06月04日
+          - emphasis [ref=e109] [box=234,43,60,17]: 第 155 天
+        - generic [ref=e110] [box=91,66,203,19]:
+          - generic [ref=e113] [box=110,68,110,14]: 已接入 3 台 · 监控未启动
+          - generic [ref=e114] [box=234,66,59,19]: 日间值守
+    - generic [ref=e115] [box=345,25,666,54]:
+      - heading "电梯安全监控平台" [level=1] [ref=e117] [box=345,25,666,34]
+      - paragraph [ref=e118] [box=345,63,666,16]: 3 台接入 · 0 台运行 · 0 条待处理
+    - button "管理后台" [ref=e120] [cursor=pointer] [box=1272,40,71,24]:
+      - generic [ref=e121] [box=1284,46,48,12]: 管理后台
+  - main [ref=e122] [box=12,102,1331,820]:
+    - generic [ref=e123] [box=12,102,1331,820]:
+      - complementary [ref=e124] [box=12,102,196,820]:
+        - generic [ref=e125] [box=12,102,196,37]:
+          - button "设备目录" [ref=e126] [cursor=pointer] [box=17,106,60,28]
+          - button "智能分析" [ref=e127] [cursor=pointer] [box=80,106,60,28]
+          - button "预警触发" [ref=e128] [cursor=pointer] [box=144,106,60,28]
+        - generic [ref=e129] [box=12,147,196,589]:
+          - generic [ref=e131] [box=25,158,56,36]:
+            - paragraph [ref=e132] [box=25,158,56,13]: 设备接入
+            - heading "设备目录" [level=3] [ref=e133] [box=25,174,56,20]
+          - generic [ref=e134] [box=13,203,195,188]:
+            - textbox "请输入设备名称" [ref=e137] [box=32,216,157,22]
+            - generic [ref=e138] [box=25,249,171,130]
+        - generic [ref=e151] [box=12,744,196,178]:
+          - generic [ref=e152] [box=12,744,196,54]:
+            - generic [ref=e153] [box=23,753,154,16]: 设备总数
+            - strong [ref=e154] [box=185,759,12,24]: "3"
+            - generic [ref=e155] [box=23,774,154,14]: 已接入电梯
+          - generic [ref=e156] [box=12,806,196,54]:
+            - generic [ref=e157] [box=23,815,154,16]: 运行中
+            - strong [ref=e158] [box=185,821,12,24]: "0"
+            - generic [ref=e159] [box=23,836,154,14]: 实时拉流
+          - generic [ref=e160] [box=12,868,196,54]:
+            - generic [ref=e161] [box=23,877,154,16]: 待处理
+            - strong [ref=e162] [box=185,883,12,24]: "0"
+            - generic [ref=e163] [box=23,898,154,14]: 告警事件
+      - generic [ref=e164] [box=218,102,901,820]:
+        - generic [ref=e165] [box=218,102,901,34]:
+          - generic [ref=e166] [box=227,108,127,21]:
+            - strong [ref=e167] [box=227,110,64,18]: 实时监控
+            - text: 2栋1单元
+          - generic [ref=e168] [box=767,106,343,26]:
+            - button "1分屏" [ref=e169] [cursor=pointer] [box=767,106,52,26]
+            - button "4分屏" [ref=e170] [cursor=pointer] [box=825,106,52,26]
+            - button "6分屏" [ref=e171] [cursor=pointer] [box=883,106,52,26]
+            - button "8分屏" [ref=e172] [cursor=pointer] [box=941,106,52,26]
+            - button "9分屏" [ref=e173] [cursor=pointer] [box=999,106,52,26]
+            - button "16分屏" [ref=e174] [cursor=pointer] [box=1057,106,53,26]
+        - generic [ref=e175] [box=218,146,901,378]:
+          - generic [ref=e176] [box=621,295,96,81]:
+            - img [ref=e178] [box=644,295,50,50]
+            - generic [ref=e180] [box=621,355,96,21]: 画面暂不可用
+          - generic [ref=e181] [box=229,489,880,24]:
+            - generic [ref=e182] [box=229,489,93,24]: 主视频离线
+            - generic [ref=e184] [box=1061,489,48,24]: 轿厢位置
+        - region "电梯拓扑态势" [ref=e185] [box=218,534,901,170]:
+          - generic [ref=e186] [box=227,543,884,34]:
+            - generic [ref=e187] [box=227,543,84,34]
+            - emphasis [ref=e190] [box=996,552,115,16]: 0 路需关注 · 3 路离线
+          - generic [ref=e191] [box=227,583,884,113]:
+            - button "2栋1单元 轿厢位置 离线待机 画面未接入 · 等待取流 0 告警 0 工单" [ref=e192] [cursor=pointer] [box=227,582,289,113]
+            - button "2栋1单元 轿厢 离线待机 画面未接入 · 等待取流 0 告警 0 工单" [ref=e205] [cursor=pointer] [box=524,583,289,113]
+            - button "一栋1单元 轿厢 离线待机 画面未接入 · 等待取流 0 告警 0 工单" [ref=e218] [cursor=pointer] [box=821,583,289,113]
+        - generic [ref=e231] [box=218,714,901,32]:
+          - button "当前分屏 1分屏" [ref=e232] [cursor=pointer] [box=218,714,219,32]:
+            - generic [ref=e233] [box=229,722,48,17]: 当前分屏
+            - strong [ref=e234] [box=393,721,33,19]: 1分屏
+          - button "告警中心 0 待处理" [ref=e235] [cursor=pointer] [box=445,714,219,32]:
+            - generic [ref=e236] [box=456,722,48,17]: 告警中心
+            - strong [ref=e237] [box=604,721,50,19]: 0 待处理
+          - button "工单闭环 0%" [ref=e238] [cursor=pointer] [box=673,714,219,32]:
+            - generic [ref=e239] [box=683,722,48,17]: 工单闭环
+            - strong [ref=e240] [box=863,723,19,15]: 0%
+          - button "设备接入 0/3" [ref=e241] [cursor=pointer] [box=900,714,219,32]:
+            - generic [ref=e242] [box=911,722,48,17]: 设备接入
+            - strong [ref=e243] [box=1091,723,18,15]: 0/3
+        - region "运行态势可视化" [ref=e244] [box=218,756,901,165]:
+          - button "告警热度 0 次 05-29 05-30 05-31 06-01 06-02 昨日 今日 今日 0 未闭合 0 峰值 05-29" [ref=e245] [cursor=pointer] [box=218,756,273,165]:
+            - generic [ref=e246] [box=226,764,257,31]
+            - img [ref=e249] [box=226,799,257,40]
+            - generic [ref=e257] [box=226,853,257,25]
+            - generic [ref=e265] [box=226,882,257,32]
+          - button "处置闭环 0% 0% 闭环率 待闭环 1 超时 0 已闭合 0" [ref=e269] [cursor=pointer] [box=499,756,188,165]:
+            - generic [ref=e270] [box=506,764,172,21]
+            - generic [ref=e273] [box=565,789,56,56]
+            - generic [ref=e276] [box=506,853,172,61]
+          - button "设备接入 0/3 0% 在线率 离线通道 1 离线通道 2 离线通道 3 待接入通道 4 待接入通道 5 待接入通道 6 待接入通道 7 待接入通道 8 离线 3 待接入 5" [ref=e283] [cursor=pointer] [box=695,756,188,165]:
+            - generic [ref=e284] [box=702,764,172,21]
+            - generic [ref=e287] [box=760,789,56,56]
+            - generic [ref=e290] [box=702,853,172,31]
+            - generic [ref=e299] [box=702,888,172,26]
+          - button "工单流转 0 已闭合 05-29 05-30 05-31 06-01 06-02 昨日 今日 新建 0 催办 1" [ref=e302] [cursor=pointer] [box=890,756,229,165]:
+            - generic [ref=e303] [box=898,764,214,36]
+            - generic [ref=e306] [box=898,804,214,70]
+            - generic [ref=e335] [box=898,877,214,37]
+      - complementary [ref=e338] [box=1129,102,214,820]:
+        - generic [ref=e339] [box=1129,102,214,418]:
+          - generic [ref=e341] [box=1142,112,56,36]:
+            - paragraph [ref=e342] [box=1142,112,56,13]: 告警中心
+            - heading "告警记录" [level=3] [ref=e343] [box=1142,129,56,20]
+          - generic [ref=e344] [box=1130,157,213,361]:
+            - generic [ref=e345] [box=1142,169,189,16]
+            - generic [ref=e348] [box=1142,195,189,311]
+        - generic [ref=e367] [box=1129,528,214,394]:
+          - generic [ref=e369] [box=1142,538,56,36]:
+            - paragraph [ref=e370] [box=1142,538,56,13]: 处置闭环
+            - heading "工单态势" [level=3] [ref=e371] [box=1142,555,56,20]
+          - generic [ref=e372] [box=1130,583,213,338]:
+            - generic [ref=e373] [box=1142,595,189,72]
+            - generic [ref=e380] [box=1142,675,189,234]

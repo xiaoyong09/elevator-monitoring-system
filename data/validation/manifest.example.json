@@ -1,0 +1,23 @@
+{
+  "site_name": "示例站点",
+  "captured_at": "2026-04-04",
+  "notes": "将 expected/predicted 按真实标注填写，不要猜测。",
+  "samples": [
+    {
+      "sample_id": "door-block-001",
+      "alarm_type": "door_block",
+      "source": "videos/door_block_001.mp4",
+      "expected": true,
+      "predicted": true,
+      "notes": "典型挡门场景"
+    },
+    {
+      "sample_id": "trap-001",
+      "alarm_type": "trap",
+      "source": "videos/trap_001.mp4",
+      "expected": true,
+      "predicted": false,
+      "notes": "用于记录漏报"
+    }
+  ]
+}

@@ -1,0 +1,1897 @@
+/* ============================================================
+   电梯监控系统 · 管理后台设计系统
+   设计参考：Ant Design Pro / Vue Element Admin / Naive UI Admin
+   核心原则：8px间距网格 · 分层阴影 · 语义化配色 · 一致性
+   ============================================================ */
+
+/* ---------- 设计令牌（Design Tokens） ---------- */
+:root {
+  /* 间距网格（8px base） */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* 圆角阶梯 */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-base: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  /* 过渡时长 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 280ms;
+
+  /* 侧边栏 */
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 72px;
+  --header-height: 64px;
+  --header-height-mobile: 56px;
+}
+
+/* ---------- 深色主题（默认） ---------- */
+:root,
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 基础背景层 */
+  --admin-bg: #0d141d;
+  --admin-canvas: #101a26;
+  --admin-surface: #162230;
+  --admin-surface-raised: #1b2938;
+  --admin-inset: #0a1119;
+
+  /* 边框 */
+  --admin-line: #2a3b4e;
+  --admin-line-strong: #3d5369;
+  --admin-line-soft: #1f2e3f;
+
+  /* 文字 */
+  --admin-text: #edf5fb;
+  --admin-text-soft: #bdcbd8;
+  --admin-muted: #7f97aa;
+  --admin-text-disabled: #5a7080;
+
+  /* 主色 */
+  --admin-accent: #20b8c7;
+  --admin-accent-hover: #31cad8;
+  --admin-accent-active: #15a5b4;
+  --admin-accent-soft: rgba(32, 184, 199, 0.14);
+  --admin-acgent-deep: rgba(32, 184, 199, 0.28);
+  --admin-accent-contrast: #071719;
+
+  /* 语义色 */
+  --admin-green: #35c78e;
+  --admin-green-soft: rgba(53, 199, 142, 0.14);
+  --admin-amber: #f0af4c;
+  --admin-amber-soft: rgba(240, 175, 76, 0.14);
+  --admin-red: #f16b78;
+  --admin-red-soft: rgba(241, 107, 120, 0.14);
+  --admin-blue: #5aa7f9;
+  --admin-blue-soft: rgba(90, 167, 249, 0.14);
+
+  /* 分层阴影系统 */
+  --admin-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --admin-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.16);
+  --admin-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.2);
+  --admin-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.28);
+  --admin-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --admin-shadow-glow: 0 0 0 3px var(--admin-accent-soft);
+
+  /* 遗留兼容 */
+  --admin-shadow: var(--admin-shadow-md);
+  --admin-shadow-sm-legacy: var(--admin-shadow-sm);
+
+  /* 主题桥接 */
+  --easy-bg: var(--admin-bg);
+  --easy-surface: var(--admin-surface);
+  --easy-line: var(--admin-line);
+  --easy-text: var(--admin-text);
+  --easy-muted: var(--admin-muted);
+  --easy-blue: var(--admin-accent);
+  --easy-cyan: #5ed6df;
+  --easy-green: var(--admin-green);
+  --easy-amber: var(--admin-amber);
+  --easy-red: var(--admin-red);
+
+  /* Element Plus 变量映射 */
+  --el-color-primary: var(--admin-accent);
+  --el-color-primary-light-3: #62d4dc;
+  --el-color-primary-light-5: #4aaab4;
+  --el-color-primary-light-7: #294e58;
+  --el-color-primary-light-8: #203e47;
+  --el-color-primary-light-9: #182f37;
+  --el-color-primary-dark-2: #1593a0;
+  --el-bg-color: var(--admin-surface);
+  --el-bg-color-page: var(--admin-bg);
+  --el-bg-color-overlay: var(--admin-surface-raised);
+  --el-fill-color-blank: var(--admin-surface);
+  --el-fill-color: #202e3d;
+  --el-fill-color-light: #1b2937;
+  --el-fill-color-lighter: #202e3c;
+  --el-fill-color-extra-light: #1a2735;
+  --el-fill-color-dark: #111c28;
+  --el-fill-color-darker: #0c151f;
+  --el-text-color-primary: var(--admin-text);
+  --el-text-color-regular: var(--admin-text-soft);
+  --el-text-color-secondary: var(--admin-muted);
+  --el-text-color-placeholder: #71889b;
+  --el-border-color: var(--admin-line);
+  --el-border-color-light: #253749;
+  --el-border-color-lighter: #203142;
+  --el-border-color-extra-light: #1c2a39;
+  --el-mask-color: rgba(1, 8, 14, 0.72);
+  --el-disabled-bg-color: #15202c;
+  --el-disabled-text-color: #6d8294;
+  --el-disabled-border-color: #26394a;
+}
+
+/* ---------- 浅色主题 ---------- */
+html[data-theme='light'] {
+  color-scheme: light;
+
+  /* 基础背景层 */
+  --admin-bg: #f0f2f5;
+  --admin-canvas: #f7f9fb;
+  --admin-surface: #ffffff;
+  --admin-surface-raised: #fbfcfd;
+  --admin-inset: #eef2f6;
+
+  /* 边框 */
+  --admin-line: #dfe5ec;
+  --admin-line-strong: #c4cdd6;
+  --admin-line-soft: #eaedf2;
+
+  /* 文字 */
+  --admin-text: #1a2332;
+  --admin-text-soft: #4a5a6e;
+  --admin-muted: #6d8090;
+  --admin-text-disabled: #a0afba;
+
+  /* 主色 */
+  --admin-accent: #0a8b9c;
+  --admin-accent-hover: #077484;
+  --admin-accent-active: #066573;
+  --admin-accent-soft: rgba(10, 139, 156, 0.08);
+  --admin-accent-deep: rgba(10, 139, 156, 0.16);
+  --admin-accent-contrast: #ffffff;
+
+  /* 语义色 */
+  --admin-green: #0f9b6e;
+  --admin-green-soft: rgba(15, 155, 110, 0.1);
+  --admin-amber: #c97e10;
+  --admin-amber-soft: rgba(201, 126, 16, 0.1);
+  --admin-red: #d4485a;
+  --admin-red-soft: rgba(212, 72, 90, 0.1);
+  --admin-blue: #2c75c9;
+  --admin-blue-soft: rgba(44, 117, 201, 0.1);
+
+  /* 分层阴影系统 */
+  --admin-shadow-xs: 0 1px 2px rgba(36, 58, 76, 0.04);
+  --admin-shadow-sm: 0 2px 8px rgba(36, 58, 76, 0.06);
+  --admin-shadow-md: 0 4px 12px rgba(36, 58, 76, 0.08);
+  --admin-shadow-lg: 0 8px 24px rgba(36, 58, 76, 0.12);
+  --admin-shadow-float: 0 8px 24px rgba(36, 58, 76, 0.1);
+  --admin-shadow-glow: 0 0 0 3px var(--admin-accent-soft);
+
+  /* 遗留兼容 */
+  --admin-shadow: var(--admin-shadow-md);
+  --admin-shadow-sm-legacy: var(--admin-shadow-sm);
+
+  /* 主题桥接 */
+  --easy-bg: var(--admin-bg);
+  --easy-surface: var(--admin-surface);
+  --easy-line: var(--admin-line);
+  --easy-text: var(--admin-text);
+  --easy-muted: var(--admin-muted);
+  --easy-blue: var(--admin-accent);
+  --easy-cyan: #0e9dac;
+  --easy-green: var(--admin-green);
+  --easy-amber: var(--admin-amber);
+  --easy-red: var(--admin-red);
+
+  /* Element Plus 变量映射 */
+  --el-color-primary: var(--admin-accent);
+  --el-color-primary-light-3: #58aeb8;
+  --el-color-primary-light-5: #86c5cb;
+  --el-color-primary-light-7: #b9dde0;
+  --el-color-primary-light-8: #d0e8ea;
+  --el-color-primary-light-9: #e5f2f3;
+  --el-color-primary-dark-2: #076f7b;
+  --el-bg-color: var(--admin-surface);
+  --el-bg-color-page: var(--admin-bg);
+  --el-bg-color-overlay: var(--admin-surface-raised);
+  --el-fill-color-blank: var(--admin-surface);
+  --el-fill-color: #eef4f6;
+  --el-fill-color-light: #f4f8f9;
+  --el-fill-color-lighter: #f8fbfc;
+  --el-fill-color-extra-light: #fbfdfe;
+  --el-fill-color-dark: #e3edf1;
+  --el-fill-color-darker: #d9e5ea;
+  --el-text-color-primary: var(--admin-text);
+  --el-text-color-regular: var(--admin-text-soft);
+  --el-text-color-secondary: var(--admin-muted);
+  --el-text-color-placeholder: #7b909c;
+  --el-border-color: var(--admin-line);
+  --el-border-color-light: #dfe8ec;
+  --el-border-color-lighter: #e8eff2;
+  --el-border-color-extra-light: #eff4f6;
+  --el-mask-color: rgba(10, 24, 34, 0.42);
+  --el-disabled-bg-color: #eef3f5;
+  --el-disabled-text-color: #82949e;
+  --el-disabled-border-color: #d9e4e8;
+}
+
+/* ---------- 全局基础 ---------- */
+html,
+body {
+  min-height: 100%;
+  background: var(--admin-bg);
+}
+
+body {
+  color: var(--admin-text);
+  background-color: var(--admin-bg);
+  transition: background-color var(--duration-base) var(--ease-in-out),
+              color var(--duration-base) var(--ease-in-out);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+/* ---------- 管理后台外壳 ---------- */
+.admin-shell {
+  min-height: 100vh;
+  background: var(--admin-bg);
+}
+
+.admin-layout {
+  min-width: 0;
+  min-height: 100vh;
+  background: var(--admin-canvas);
+}
+
+/* ============================================================
+   侧边栏 —— 参考 Vue Element Admin / Ant Design Pro
+   ============================================================ */
+.admin-sider {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--admin-line);
+  background: var(--admin-inset);
+  box-shadow: var(--admin-shadow-sm);
+  transition: width var(--duration-base) var(--ease-out);
+}
+
+.admin-sider::before,
+.admin-sider::after {
+  content: none;
+}
+
+/* 品牌区域 */
+.admin-brand {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  height: var(--header-height);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--admin-line-soft);
+  transition: padding var(--duration-base) var(--ease-out);
+}
+
+.admin-brand__mark {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.admin-brand__mark img {
+  border-radius: var(--radius-base);
+}
+
+.admin-brand__copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.admin-brand__name {
+  overflow: hidden;
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.admin-brand__eyebrow {
+  overflow: hidden;
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 导航菜单 */
+.admin-menu {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-3);
+  background: transparent;
+  border-right: none !important;
+}
+
+.admin-menu__group {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-menu__group-label {
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* 菜单项 —— 参考 Ant Design Pro 的左侧高亮指示器 */
+.admin-menu .el-menu-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 var(--space-3) !important;
+  border: 1px solid transparent;
+  border-radius: var(--radius-base);
+  color: var(--admin-text-soft);
+  background: transparent;
+  line-height: 40px;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              background-color var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.admin-menu .el-menu-item::before,
+.admin-menu .el-menu-item::after {
+  content: none;
+}
+
+.admin-menu .el-menu-item:hover {
+  border-color: transparent;
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  transform: none;
+}
+
+.admin-menu .el-menu-item.is-active {
+  position: relative;
+  border-color: transparent;
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--admin-accent);
+}
+
+.admin-menu .el-menu-item.is-active::after {
+  content: none;
+}
+
+.admin-menu__icon {
+  width: 18px;
+  height: 18px;
+  color: var(--admin-muted);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.admin-menu .el-menu-item:hover .admin-menu__icon {
+  color: var(--admin-text-soft);
+}
+
+.admin-menu .el-menu-item.is-active .admin-menu__icon {
+  color: var(--admin-accent);
+}
+
+.admin-menu .el-menu-item span {
+  width: auto;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1;
+}
+
+.admin-menu .el-menu-item.is-active span {
+  font-weight: 600;
+}
+
+/* 菜单徽标 */
+.admin-menu__badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  color: #fff;
+  background: var(--admin-red);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--admin-inset);
+}
+
+/* 侧边栏底部状态 */
+.admin-sider__footer {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0 var(--space-3) var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-base);
+  color: var(--admin-muted);
+  background: var(--admin-surface);
+}
+
+.admin-sider__footer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--admin-green);
+  box-shadow: 0 0 0 4px var(--admin-green-soft);
+  animation: pulse-dot 2s var(--ease-in-out) infinite;
+}
+
+.admin-sider__footer-dot.is-amber {
+  background: var(--admin-amber);
+  box-shadow: 0 0 0 4px var(--admin-amber-soft);
+}
+
+.admin-sider__footer-dot.is-red {
+  background: var(--admin-red);
+  box-shadow: 0 0 0 4px var(--admin-red-soft);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.admin-sider__footer span {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 折叠模式 */
+.admin-shell--nav-collapsed .admin-brand {
+  grid-template-columns: 36px;
+  justify-content: center;
+  padding: 0;
+}
+
+.admin-shell--nav-collapsed .admin-brand__copy,
+.admin-shell--nav-collapsed .admin-menu__group-label,
+.admin-shell--nav-collapsed .admin-menu .el-menu-item > span,
+.admin-shell--nav-collapsed .admin-menu__badge,
+.admin-shell--nav-collapsed .admin-sider__footer span {
+  display: none;
+}
+
+.admin-shell--nav-collapsed .admin-menu {
+  padding: var(--space-5) var(--space-2);
+}
+
+.admin-shell--nav-collapsed .admin-menu__group {
+  gap: var(--space-2);
+}
+
+.admin-shell--nav-collapsed .admin-menu .el-menu-item {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding: 0 !important;
+}
+
+.admin-shell--nav-collapsed .admin-sider__footer {
+  grid-template-columns: 7px;
+  justify-content: center;
+  padding: var(--space-3) 0;
+}
+
+/* ============================================================
+   顶部导航栏 —— 参考 Ant Design Pro Header
+   ============================================================ */
+.admin-header {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  height: var(--header-height);
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--admin-line-soft);
+  background: color-mix(in srgb, var(--admin-canvas) 88%, transparent);
+  box-shadow: var(--admin-shadow-xs);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  transition: background-color var(--duration-base) var(--ease-in-out);
+}
+
+.admin-header__inner {
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.admin-header__left {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.admin-header__right {
+  gap: var(--space-2);
+  flex-wrap: nowrap;
+}
+
+.admin-header__route {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.admin-header__eyebrow {
+  overflow: hidden;
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.admin-header__title {
+  overflow: hidden;
+  color: var(--admin-text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 工具栏按钮 */
+.admin-mobile-menu-button,
+.admin-sidebar-toggle,
+.admin-icon-button,
+.admin-refresh-button {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-xs);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              background-color var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out),
+              transform var(--duration-fast) var(--ease-out);
+}
+
+.admin-mobile-menu-button:hover,
+.admin-sidebar-toggle:hover,
+.admin-icon-button:hover,
+.admin-icon-button.active,
+.admin-refresh-button:hover {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+  box-shadow: var(--admin-shadow-xs);
+  transform: translateY(-1px);
+}
+
+.admin-mobile-menu-button:active,
+.admin-sidebar-toggle:active,
+.admin-icon-button:active,
+.admin-refresh-button:active {
+  transform: translateY(0);
+}
+
+.admin-mobile-menu-button,
+.admin-mobile-title {
+  display: none;
+}
+
+/* 状态药丸 */
+.admin-header__right > .status-pill {
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border-color: var(--admin-line);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-header__right > .status-pill::after {
+  content: none;
+}
+
+.admin-header__right > .el-button {
+  height: 34px;
+  border-radius: var(--radius-base);
+}
+
+.admin-refresh-button svg,
+.admin-icon-button svg,
+.admin-sidebar-toggle svg,
+.admin-mobile-menu-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* 工具箱 */
+.admin-toolbox {
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.admin-icon-button::after,
+.admin-icon-button:hover::after,
+.admin-icon-button.active::after {
+  content: none;
+}
+
+/* 主题下拉 */
+.admin-theme-dropdown {
+  display: grid;
+  gap: 3px;
+  min-width: 156px;
+  padding: var(--space-1);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-lg);
+}
+
+.admin-theme-dropdown .el-dropdown-menu__item {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text-soft);
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out);
+}
+
+.admin-theme-dropdown .el-dropdown-menu__item:hover,
+.admin-theme-dropdown .el-dropdown-menu__item.is-active {
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+.admin-theme-dropdown .el-dropdown-menu__item svg {
+  width: 15px;
+  height: 15px;
+  color: var(--admin-accent);
+}
+
+/* 快捷搜索面板 */
+.admin-quick-panel {
+  width: 320px;
+  padding: var(--space-3);
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-lg);
+}
+
+.admin-quick-panel::before {
+  border-color: var(--admin-line);
+  background: var(--admin-surface-raised);
+}
+
+.admin-quick-panel__hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--admin-muted);
+  font-size: 11px;
+}
+
+.admin-quick-panel__hint svg {
+  width: 13px;
+  height: 13px;
+}
+
+.admin-quick-list button {
+  min-height: 38px;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.admin-quick-list button:hover {
+  border-color: var(--admin-accent);
+  color: var(--admin-text);
+  background: var(--admin-accent-soft);
+  transform: none;
+}
+
+.admin-quick-list small {
+  color: var(--admin-muted);
+}
+
+.admin-quick-empty {
+  padding: var(--space-4) var(--space-2) var(--space-2);
+  color: var(--admin-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ============================================================
+   主内容区
+   ============================================================ */
+.admin-main {
+  min-height: calc(100vh - var(--header-height));
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  background: var(--admin-canvas);
+}
+
+.admin-content {
+  display: grid;
+  width: min(100%, 1560px);
+  margin: 0 auto;
+  gap: var(--space-5);
+}
+
+.admin-content > :is(
+  .elevator-list,
+  .alarm-list,
+  .work-order-list,
+  .settings,
+  .assignee-list,
+  .audit-log,
+  .elevator-detail,
+  .elevator-config,
+  .elevator-onboarding,
+  .lifecycle-page
+) {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+
+.admin-content > :is(
+  .elevator-list,
+  .alarm-list,
+  .work-order-list,
+  .settings,
+  .assignee-list,
+  .audit-log,
+  .elevator-detail,
+  .elevator-config,
+  .elevator-onboarding,
+  .lifecycle-page
+) > .admin-page-header {
+  margin-bottom: 2px;
+}
+
+/* 紧凑密度 */
+.admin-shell--compact .admin-main {
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+
+.admin-shell--compact .admin-content {
+  gap: var(--space-3);
+}
+
+.admin-shell--compact .admin-content > :is(
+  .elevator-list,
+  .alarm-list,
+  .work-order-list,
+  .settings,
+  .assignee-list,
+  .audit-log,
+  .elevator-detail,
+  .elevator-config,
+  .elevator-onboarding,
+  .lifecycle-page
+) {
+  gap: var(--space-3);
+}
+
+.admin-content > :is(
+  .elevator-list,
+  .alarm-list,
+  .work-order-list,
+  .assignee-list,
+  .audit-log,
+  .lifecycle-page
+) > .admin-stat-strip {
+  padding: 2px 0;
+}
+
+/* 指挥看板布局 */
+.admin-content :is(
+  .elevator-command-board,
+  .alarm-command-board,
+  .work-order-command-board,
+  .settings-command-board
+) {
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.admin-content :is(
+  .elevator-command-board__summary,
+  .elevator-command-board__queue,
+  .alarm-command-board__summary,
+  .alarm-command-board__queue,
+  .alarm-command-board__radar,
+  .work-order-command-board__summary,
+  .work-order-command-board__pipeline,
+  .work-order-command-board__queue,
+  .settings-command-board__summary,
+  .settings-command-board__switches,
+  .settings-command-board__checks
+) {
+  border-color: var(--admin-line) !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--admin-surface) !important;
+  box-shadow: var(--admin-shadow-sm) !important;
+}
+
+.admin-content :is(
+  .elevator-command-board__summary,
+  .alarm-command-board__summary,
+  .work-order-command-board__summary,
+  .settings-command-board__summary
+) {
+  min-height: 132px;
+}
+
+.admin-content :is(
+  .elevator-command-board,
+  .alarm-command-board,
+  .work-order-command-board,
+  .settings-command-board
+) > * {
+  height: 100%;
+}
+
+.admin-content :is(
+  .elevator-command-board__queue,
+  .alarm-command-board__queue,
+  .alarm-command-board__radar,
+  .work-order-command-board__pipeline,
+  .work-order-command-board__queue,
+  .settings-command-board__switches,
+  .settings-command-board__checks
+) {
+  min-height: 132px;
+}
+
+/* 表格卡片粘性表头 */
+.admin-content :is(
+  .elevator-table-card,
+  .alarm-table-card,
+  .work-order-table-card,
+  .assignee-table-card,
+  .audit-table-card,
+  .lifecycle-table-card
+) > .el-card__header {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 3;
+}
+
+/* 过滤栏 */
+.admin-content :is(
+  .quick-filter-bar,
+  .date-filter-bar,
+  .filter-summary-bar
+) {
+  margin-bottom: 0;
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--admin-line);
+  background: var(--admin-surface-raised);
+}
+
+.admin-content :is(
+  .trend-section,
+  .grouped-section,
+  .evidence-section
+) {
+  margin: 2px 0 0;
+}
+
+/* 网格布局断点 */
+@media (min-width: 1321px) {
+  .admin-content .elevator-command-board {
+    grid-template-columns: minmax(0, 1.38fr) minmax(300px, 0.62fr);
+  }
+
+  .admin-content .alarm-command-board,
+  .admin-content .work-order-command-board {
+    grid-template-columns: minmax(0, 1.34fr) minmax(270px, 0.74fr) minmax(270px, 0.74fr);
+  }
+
+  .admin-content .settings-command-board {
+    grid-template-columns: minmax(0, 1.32fr) minmax(300px, 0.84fr) minmax(300px, 0.84fr);
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1320px) {
+  .admin-content .alarm-command-board,
+  .admin-content .work-order-command-board,
+  .admin-content .settings-command-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-content :is(
+    .alarm-command-board__summary,
+    .work-order-command-board__summary,
+    .settings-command-board__summary
+  ) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-content .alarm-command-board__summary,
+  .admin-content .work-order-command-board__summary {
+    grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.28fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .admin-content .elevator-command-board,
+  .admin-content .alarm-command-board,
+  .admin-content .work-order-command-board,
+  .admin-content .settings-command-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-content :is(
+    .alarm-command-board__summary,
+    .work-order-command-board__summary,
+    .settings-command-board__summary
+  ) {
+    grid-column: auto;
+  }
+
+  .admin-content :is(
+    .elevator-command-board__summary,
+    .alarm-command-board__summary,
+    .work-order-command-board__summary,
+    .settings-command-board__summary
+  ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-content .admin-page-header__actions {
+    width: auto;
+  }
+}
+
+/* 紧凑模式下的卡片内边距 */
+.admin-shell--compact .admin-main .el-card__body {
+  padding: var(--space-4) var(--space-5);
+}
+
+.admin-shell--compact .admin-main .el-card__header {
+  padding: var(--space-3) var(--space-5);
+}
+
+.admin-shell--compact .admin-main .el-table {
+  font-size: 12px;
+}
+
+/* ============================================================
+   页面头 —— 参考 Ant Design Pro PageContainer
+   ============================================================ */
+.admin-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 0 0 var(--space-4);
+  border-bottom: 1px solid var(--admin-line-soft);
+  background: transparent;
+}
+
+.admin-page-header::before,
+.admin-page-header::after {
+  content: none;
+}
+
+.admin-page-header h1 {
+  color: var(--admin-text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.admin-page-header__eyebrow,
+.admin-page-header__subtitle {
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.admin-page-header__eyebrow {
+  margin-bottom: 2px;
+  color: var(--admin-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   卡片 —— 参考 Ant Design Pro Card
+   ============================================================ */
+.admin-main .el-card {
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
+  transition: border-color var(--duration-base) var(--ease-out),
+              box-shadow var(--duration-base) var(--ease-out);
+}
+
+.admin-main .el-card:hover {
+  border-color: var(--admin-line-strong);
+  box-shadow: var(--admin-shadow-md);
+}
+
+.admin-main .el-card__header {
+  padding: var(--space-4) var(--space-5);
+  border-bottom-color: var(--admin-line-soft);
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .el-card__body {
+  padding: var(--space-5);
+}
+
+.admin-main .card-title,
+.admin-main .grouped-section-title,
+.admin-main .evidence-title,
+.admin-main .card-header > span,
+.admin-main .el-card__header > span {
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.admin-main .card-subtitle,
+.admin-main .grouped-section-subtitle,
+.admin-main .summary-line {
+  color: var(--admin-muted);
+}
+
+/* ============================================================
+   数据表格 —— 参考 Vue Element Admin / Ant Design Pro Table
+   ============================================================ */
+.admin-main .el-table {
+  --el-table-bg-color: var(--admin-surface);
+  --el-table-tr-bg-color: var(--admin-surface);
+  --el-table-expanded-cell-bg-color: var(--admin-surface-raised);
+  --el-table-header-bg-color: var(--admin-surface-raised);
+  --el-table-header-text-color: var(--admin-text-soft);
+  --el-table-text-color: var(--admin-text-soft);
+  --el-table-border-color: var(--admin-line-soft);
+  --el-table-row-hover-bg-color: var(--admin-accent-soft);
+  border-color: var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface);
+}
+
+.admin-main .el-table th.el-table__cell {
+  background: var(--admin-surface-raised);
+  font-weight: 600;
+}
+
+.admin-main .el-table tr,
+.admin-main .el-table th.el-table__cell,
+.admin-main .el-table td.el-table__cell {
+  background: inherit;
+  border-bottom-color: var(--admin-line-soft);
+}
+
+/* 斑马纹（通过 nth-child 实现柔和交替） */
+.admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .el-table__fixed,
+.admin-main .el-table__fixed-right {
+  box-shadow: -8px 0 18px rgba(0, 0, 0, 0.1);
+}
+
+/* ============================================================
+   表单控件 —— 参考 Ant Design Pro Form
+   ============================================================ */
+.admin-main .el-input__wrapper,
+.admin-main .el-select__wrapper,
+.admin-main .el-textarea__inner,
+.admin-main .el-date-editor.el-input__wrapper,
+.admin-main .el-date-editor .el-input__wrapper {
+  color: var(--admin-text);
+  background: var(--admin-surface);
+  box-shadow: 0 0 0 1px var(--admin-line) inset;
+  border-radius: var(--radius-base);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.admin-main .el-input__wrapper:hover,
+.admin-main .el-select__wrapper:hover,
+.admin-main .el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--admin-line-strong) inset;
+}
+
+.admin-main .el-input__wrapper.is-focus,
+.admin-main .el-select__wrapper.is-focused,
+.admin-main .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--admin-accent) inset, var(--admin-shadow-glow);
+}
+
+/* ============================================================
+   按钮 —— 参考 Ant Design Pro Button
+   ============================================================ */
+.admin-main .el-button {
+  border-color: var(--admin-line-strong);
+  border-radius: var(--radius-base);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface);
+  font-weight: 550;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.admin-main .el-button:hover {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+.admin-main .el-button--primary {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent-contrast);
+  background: var(--admin-accent);
+  font-weight: 600;
+}
+
+.admin-main .el-button--primary:hover {
+  border-color: var(--admin-accent-hover);
+  color: var(--admin-accent-contrast);
+  background: var(--admin-accent-hover);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+/* ============================================================
+   标签页 —— 参考 Ant Design Pro Tabs
+   ============================================================ */
+.admin-main .el-tabs__header {
+  border-color: var(--admin-line-soft);
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .el-tabs__item {
+  color: var(--admin-muted);
+  font-weight: 550;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.admin-main .el-tabs__item:hover {
+  color: var(--admin-text-soft);
+}
+
+.admin-main .el-tabs__item.is-active {
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+.admin-main .el-tabs__active-bar {
+  background-color: var(--admin-accent);
+  height: 2px !important;
+  border-radius: var(--radius-full);
+}
+
+/* ============================================================
+   过滤栏与面板
+   ============================================================ */
+.admin-main :is(
+  .quick-filter-bar,
+  .date-filter-bar,
+  .filter-summary-bar,
+  .filter-bar,
+  .filter-toolbar,
+  .context-bar
+) {
+  border-color: var(--admin-line);
+  background: var(--admin-surface-raised);
+}
+
+.admin-main :is(
+  .trend-panel,
+  .work-order-group,
+  .settings .el-form,
+  .read-state-message
+) {
+  border-color: var(--admin-line);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .el-empty {
+  border-color: var(--admin-line-strong);
+  background: var(--admin-surface-raised);
+}
+
+/* ============================================================
+   状态药丸 —— 语义化色彩
+   ============================================================ */
+.admin-main .status-pill {
+  border-color: var(--admin-line);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .status-pill--green {
+  border-color: color-mix(in srgb, var(--admin-green) 40%, var(--admin-line));
+  color: var(--admin-green);
+  background: var(--admin-green-soft);
+}
+
+.admin-main .status-pill--amber {
+  border-color: color-mix(in srgb, var(--admin-amber) 40%, var(--admin-line));
+  color: var(--admin-amber);
+  background: var(--admin-amber-soft);
+}
+
+.admin-main .status-pill--red {
+  border-color: color-mix(in srgb, var(--admin-red) 40%, var(--admin-line));
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
+}
+
+.admin-main .status-pill--blue {
+  border-color: color-mix(in srgb, var(--admin-blue) 40%, var(--admin-line));
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+/* 状态药丸圆点 —— 语义化色彩 */
+.admin-main .status-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--admin-muted);
+  box-shadow: none;
+  animation: none;
+  flex-shrink: 0;
+}
+
+.admin-main .status-pill--green .status-pill__dot { background: var(--admin-green); }
+.admin-main .status-pill--amber .status-pill__dot { background: var(--admin-amber); }
+.admin-main .status-pill--red .status-pill__dot { background: var(--admin-red); }
+.admin-main .status-pill--blue .status-pill__dot { background: var(--admin-blue); }
+
+/* 脉冲动画（告警/活跃状态） */
+.admin-main .status-pill--pulse .status-pill__dot {
+  animation: pill-pulse 1.8s var(--ease-in-out) infinite;
+}
+
+@keyframes pill-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* 无圆点变体 */
+.admin-main .status-pill--no-dot {
+  padding-left: var(--space-2);
+}
+
+/* 顶部状态药丸 —— 语义化 */
+.admin-header__right > .status-pill--green {
+  border-color: color-mix(in srgb, var(--admin-green) 36%, var(--admin-line));
+  color: var(--admin-green);
+  background: var(--admin-green-soft);
+}
+
+.admin-header__right > .status-pill--amber {
+  border-color: color-mix(in srgb, var(--admin-amber) 36%, var(--admin-line));
+  color: var(--admin-amber);
+  background: var(--admin-amber-soft);
+}
+
+.admin-header__right > .status-pill--red {
+  border-color: color-mix(in srgb, var(--admin-red) 36%, var(--admin-line));
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
+}
+
+.admin-header__right > .status-pill--blue {
+  border-color: color-mix(in srgb, var(--admin-blue) 36%, var(--admin-line));
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+/* ============================================================
+   移动端抽屉 —— 主题感知样式
+   ============================================================ */
+.admin-mobile-drawer .el-drawer__header {
+  margin: 0;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--admin-line-soft);
+  color: var(--admin-text);
+  font-weight: 700;
+}
+
+.admin-mobile-drawer .el-drawer__body {
+  padding: var(--space-4);
+}
+
+.admin-mobile-brand {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface-raised);
+}
+
+.admin-mobile-brand img {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-base);
+  object-fit: cover;
+}
+
+.admin-mobile-brand strong,
+.admin-mobile-brand span {
+  display: block;
+}
+
+.admin-mobile-brand strong {
+  color: var(--admin-text);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.admin-mobile-brand span {
+  margin-top: 2px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-mobile-nav {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.admin-mobile-nav__group {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-mobile-nav__group > p {
+  padding: var(--space-2) var(--space-1) var(--space-1);
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-mobile-nav button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-base);
+  color: var(--admin-text-soft);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.admin-mobile-nav button.active,
+.admin-mobile-nav button:hover {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+.admin-mobile-nav button.active strong,
+.admin-mobile-nav button:hover strong {
+  color: var(--admin-accent);
+}
+
+.admin-mobile-nav img,
+.admin-mobile-nav .el-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-base);
+}
+
+.admin-mobile-nav img {
+  object-fit: cover;
+}
+
+.admin-mobile-nav span {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.admin-mobile-nav small {
+  color: var(--admin-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.admin-mobile-nav__badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  color: #fff;
+  background: var(--admin-red);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ============================================================
+   弹层/对话框 —— 参考 Ant Design Pro Modal
+   ============================================================ */
+html[data-theme] .el-overlay,
+html[data-theme] .el-dialog,
+html[data-theme] .el-drawer,
+html[data-theme] .el-popper,
+html[data-theme] .el-message-box {
+  --el-bg-color: var(--admin-surface);
+  --el-bg-color-overlay: var(--admin-surface-raised);
+  --el-text-color-primary: var(--admin-text);
+  --el-text-color-regular: var(--admin-text-soft);
+  --el-border-color: var(--admin-line);
+}
+
+html[data-theme] .el-dialog,
+html[data-theme] .el-message-box,
+html[data-theme] .el-drawer,
+html[data-theme] .el-popper {
+  border-color: var(--admin-line);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-lg);
+}
+
+html[data-theme] .el-dialog__header,
+html[data-theme] .el-drawer__header,
+html[data-theme] .el-message-box__header {
+  border-bottom-color: var(--admin-line-soft);
+  background: var(--admin-surface-raised);
+}
+
+html[data-theme] .el-dialog__title,
+html[data-theme] .el-drawer__title,
+html[data-theme] .el-message-box__title {
+  color: var(--admin-text);
+  font-weight: 600;
+}
+
+html[data-theme] .el-dropdown-menu {
+  border-color: var(--admin-line);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-lg);
+}
+
+html[data-theme] .el-dropdown-menu__item {
+  color: var(--admin-text-soft);
+}
+
+html[data-theme] .el-dropdown-menu__item:hover {
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+/* ============================================================
+   深色模式遗留视图色彩适配
+   ============================================================ */
+html[data-theme='dark'] .admin-main :is(
+  .command-copy,
+  .overview-copy,
+  .alarm-command-copy,
+  .detail-overview,
+  .onboarding-command-copy
+) > strong,
+html[data-theme='dark'] .admin-main :is(
+  .command-metric,
+  .alarm-command-metric,
+  .detail-command-metric,
+  .onboarding-command-metric,
+  .readiness-check,
+  .readiness-item,
+  .settings-status-item
+) strong,
+html[data-theme='dark'] .admin-main :is(
+  .board-title-row,
+  .alarm-board-title-row,
+  .queue-head
+) strong,
+html[data-theme='dark'] .admin-main :is(
+  .device-identity,
+  .location-cell,
+  .camera-cell,
+  .alarm-identity,
+  .alarm-location-cell,
+  .order-identity,
+  .assignee-identity
+) strong,
+html[data-theme='dark'] .admin-main :is(
+  .progress-cell,
+  .pipeline-item,
+  .settings-status-item,
+  .detail-overview
+) strong,
+html[data-theme='dark'] .admin-main :is(
+  .monitor-health-card__title,
+  .fact-value,
+  .guidance-title
+) {
+  color: var(--admin-text);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .command-copy,
+  .overview-copy,
+  .alarm-command-copy,
+  .detail-overview,
+  .onboarding-command-copy
+) > :is(p, small),
+html[data-theme='dark'] .admin-main :is(
+  .command-metric,
+  .alarm-command-metric,
+  .detail-command-metric,
+  .onboarding-command-metric,
+  .readiness-check,
+  .readiness-item,
+  .settings-status-item
+) small,
+html[data-theme='dark'] .admin-main :is(
+  .device-identity,
+  .location-cell,
+  .alarm-identity,
+  .alarm-location-cell,
+  .order-identity,
+  .assignee-identity,
+  .status-cell
+) small,
+html[data-theme='dark'] .admin-main :is(
+  .queue-empty,
+  .risk-queue-empty,
+  .filter-summary-empty,
+  .quick-filter-count,
+  .card-header small,
+  .monitor-health-card__summary,
+  .fact-item small,
+  .guidance-item
+) {
+  color: var(--admin-text-soft);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .command-copy,
+  .overview-copy,
+  .alarm-command-copy,
+  .detail-overview,
+  .onboarding-command-copy
+) > span,
+html[data-theme='dark'] .admin-main :is(
+  .command-metric,
+  .alarm-command-metric,
+  .detail-command-metric,
+  .onboarding-command-metric,
+  .readiness-check,
+  .readiness-item,
+  .board-title-row,
+  .alarm-board-title-row,
+  .queue-head
+) > span,
+html[data-theme='dark'] .admin-main :is(
+  .command-metric,
+  .alarm-command-metric,
+  .pipeline-item,
+  .settings-status-item
+) > span,
+html[data-theme='dark'] .admin-main :is(
+  .fact-label,
+  .quick-filter-label,
+  .date-filter-label,
+  .filter-summary-label
+) {
+  color: var(--admin-accent-hover);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .command-metric,
+  .alarm-command-metric,
+  .detail-command-metric,
+  .onboarding-command-metric,
+  .readiness-check,
+  .readiness-item,
+  .queue-item,
+  .assignee-queue-item,
+  .risk-queue-item,
+  .alarm-priority-item,
+  .pipeline-item,
+  .settings-status-item,
+  .monitor-health-card .fact-item,
+  .monitor-health-card__guidance
+) {
+  border-color: var(--admin-line-strong);
+  color: var(--admin-text-soft);
+  background: var(--admin-surface-raised);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .queue-item,
+  .assignee-queue-item,
+  .risk-queue-item,
+  .alarm-priority-item
+) :is(span, strong),
+html[data-theme='dark'] .admin-main :is(
+  .settings-status-item b,
+  .progress-cell span,
+  .pipeline-item span,
+  .guidance-item
+) {
+  color: var(--admin-text-soft);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .queue-item,
+  .assignee-queue-item,
+  .risk-queue-item,
+  .alarm-priority-item
+):hover {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .progress-cell em,
+  .pipeline-item em,
+  .admin-stat-card__meter
+) {
+  background: rgba(237, 245, 251, 0.14);
+}
+
+html[data-theme='dark'] .admin-main :is(
+  .elevator-table,
+  .alarm-table,
+  .work-order-table,
+  .assignee-table,
+  .audit-table
+) .el-table__row:hover,
+html[data-theme='dark'] .admin-main :is(
+  .elevator-table,
+  .alarm-table,
+  .work-order-table,
+  .assignee-table,
+  .audit-table
+) .el-table__row:hover > td.el-table__cell {
+  background: var(--admin-accent-soft) !important;
+}
+
+html[data-theme='dark'] .admin-main .admin-stat-card {
+  border-color: var(--admin-line);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+html[data-theme='dark'] .admin-main .admin-stat-card__head span,
+html[data-theme='dark'] .admin-main .admin-stat-card__meter {
+  color: var(--admin-text-soft);
+  background-color: rgba(237, 245, 251, 0.14);
+}
+
+html[data-theme='dark'] .admin-main .admin-stat-card strong {
+  color: var(--admin-text);
+}
+
+html[data-theme='dark'] .admin-main .monitor-health-card__summary,
+html[data-theme='dark'] .admin-main .fact-item small {
+  color: var(--admin-text-soft);
+}
+
+/* ============================================================
+   响应式 —— 移动端适配
+   ============================================================ */
+@media (max-width: 900px) {
+  :root {
+    --header-height: var(--header-height-mobile);
+  }
+
+  .admin-sider,
+  .admin-sidebar-toggle,
+  .admin-header__route {
+    display: none;
+  }
+
+  .admin-header {
+    height: var(--header-height-mobile);
+    min-height: var(--header-height-mobile);
+    padding: 0 var(--space-4);
+  }
+
+  .admin-header__left {
+    gap: var(--space-3);
+  }
+
+  .admin-mobile-menu-button,
+  .admin-mobile-title {
+    display: inline-grid;
+  }
+
+  .admin-mobile-title {
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .admin-mobile-title span {
+    color: var(--admin-muted);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .admin-mobile-title strong {
+    color: var(--admin-text);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .admin-header__right > .status-pill,
+  .admin-header__right > .el-button:not(.admin-refresh-button) {
+    display: none;
+  }
+
+  .admin-main {
+    min-height: calc(100vh - var(--header-height-mobile));
+    padding: var(--space-4) var(--space-4) var(--space-6);
+  }
+
+  .admin-content {
+    gap: var(--space-4);
+  }
+
+  .admin-shell--compact .admin-main {
+    padding: var(--space-3);
+  }
+
+  .admin-page-header {
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .admin-page-header__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .admin-toolbox > .admin-icon-button:nth-of-type(2) {
+    display: none;
+  }
+
+  .admin-quick-panel {
+    right: 0;
+    left: auto;
+    width: min(320px, calc(100vw - 28px));
+  }
+}
+
+@media (max-width: 520px) {
+  .admin-header__right {
+    gap: var(--space-2);
+  }
+
+  .admin-toolbox > .admin-icon-button:nth-of-type(3) {
+    display: none;
+  }
+
+  .admin-main .el-card__header,
+  .admin-main .el-card__body {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+}
+
+/* ============================================================
+   无障碍 —— 尊重减少动画偏好
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

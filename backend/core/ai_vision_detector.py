@@ -1,0 +1,717 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import os
+import queue
+import threading
+import time
+from typing import Any, Optional
+
+import cv2
+import numpy as np
+
+from .roi_manager import ROI
+from ..utils.opencv_compat import load_onnx_net, normalize_dnn_engine
+from .evidence_consensus import ai_observation_time
+from .person_count_review import PersonCountReview
+
+
+COCO_LABELS = [
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
+    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat",
+    "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack",
+    "umbrella", "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball",
+    "kite", "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket",
+    "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple",
+    "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza", "donut", "cake",
+    "chair", "couch", "potted plant", "bed", "dining table", "toilet", "tv", "laptop",
+    "mouse", "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink",
+    "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier",
+    "toothbrush",
+]
+
+
+@dataclass
+class AIVisionConfig:
+    enabled: bool = False
+    backend: str = "opencv_dnn_onnx"
+    model_path: str = ""
+    input_size: int = 320
+    confidence_threshold: float = 0.35
+    nms_threshold: float = 0.45
+    min_interval_seconds: float = 1.0
+    trigger_mode: str = "always"
+    max_detections: int = 20
+    person_class_ids: tuple[int, ...] = (0,)
+    person_confirm_threshold: float = 0.55
+    labels: list[str] = field(default_factory=lambda: list(COCO_LABELS))
+    dnn_engine: str = "auto"
+    result_max_age_seconds: float = 3.0
+
+    def __post_init__(self):
+        self.dnn_engine = normalize_dnn_engine(self.dnn_engine)
+
+
+class AIVisionDetector:
+    """Optional low-frequency async AI detector for cabin occupancy review."""
+
+    def __init__(self, config: Optional[AIVisionConfig] = None, model_factory: Optional[Any] = None):
+        self.config = config or AIVisionConfig()
+        self._model_factory = model_factory
+        self._net = None
+        self._load_error = ""
+        self._last_submit_at = 0.0
+        self._latest_result = self._status_result("not_started")
+        self._lock = threading.Lock()
+        self._queue: queue.Queue = queue.Queue(maxsize=1)
+        self._stop_event = threading.Event()
+        self._worker: Optional[threading.Thread] = None
+        self._tracks: dict[int, dict[str, Any]] = {}
+        self._next_track_id = 1
+        self._generation = 0
+        self._count_review = PersonCountReview()
+
+    def close(self):
+        self._stop_event.set()
+        with self._lock:
+            self._generation += 1
+        if self._worker and self._worker.is_alive():
+            self._worker.join(timeout=1.5)
+        self._worker = None
+
+    def reset(self):
+        with self._lock:
+            self._generation += 1
+            self._latest_result = self._status_result("reset")
+            self._tracks = {}
+            self._next_track_id = 1
+            self._count_review.reset()
+        self._last_submit_at = 0.0
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+
+    def get_latest_result(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(self._latest_result)
+
+    def get_status(self) -> dict[str, Any]:
+        result = self.get_latest_result()
+        fresh = ai_observation_time(result, self.config.result_max_age_seconds) is not None
+        status = result.get("status", "unknown")
+        if not self.config.enabled:
+            status = "disabled"
+        elif not self.config.model_path:
+            status = "unconfigured"
+        elif not os.path.isfile(self.config.model_path):
+            status = "model_missing"
+        elif status == "inferred" and not fresh:
+            status = "expired"
+        return {
+            "enabled": bool(self.config.enabled),
+            "backend": self.config.backend,
+            "dnn_engine": self.config.dnn_engine,
+            "model_path_configured": bool(self.config.model_path),
+            "status": status,
+            "state": result.get("state", "unknown") if status == "inferred" else "unknown",
+            "person_detection_available": status == "inferred" and fresh,
+            "source": "ai_model",
+            "trigger_mode": self.config.trigger_mode,
+            "reason": result.get("reason", ""),
+            "last_inference_ms": result.get("inference_ms"),
+            "last_updated_at": result.get("updated_at"),
+            'person_count': result.get('person_count', 0) if fresh else None,
+            'confirmed_person_count': result.get('confirmed_person_count', 0) if fresh else None,
+            'reviewed_person_count': result.get('reviewed_person_count') if fresh else None,
+            'count_candidate': result.get('count_candidate') if fresh else None,
+            'count_review_pending': bool(result.get('count_review_pending', True)) if fresh else True,
+        }
+
+    def update(
+        self,
+        frame: np.ndarray,
+        detection_roi: Optional[ROI],
+        *,
+        mask: Optional[np.ndarray] = None,
+        candidate_state: str = "none",
+        force: bool = False,
+    ) -> dict[str, Any]:
+        if not self.config.enabled:
+            return self._status_result("disabled")
+        if not self.config.model_path:
+            return self._status_result("unconfigured", reason="model_path_empty")
+        if detection_roi is None:
+            return self._status_result("skipped", reason="detection_roi_missing")
+        if frame is None or frame.size == 0:
+            return self._status_result("skipped", reason="frame_empty")
+        if not os.path.isfile(self.config.model_path):
+            return self._status_result("model_missing", reason="model_path_not_found")
+
+        crop = self._crop_roi(frame, detection_roi, mask=mask)
+        if crop is None or crop.size == 0:
+            self.reset()
+            return self._status_result("skipped", reason="detection_roi_invalid_or_masked")
+
+        self._ensure_worker()
+        now = time.monotonic()
+        submitted = False
+        if force or self._should_submit(now, candidate_state):
+            if crop is not None and crop.size > 0:
+                self._put_latest_job({"crop": crop, "submitted_at": time.time(), "roi": self._roi_payload(detection_roi), "generation": self._generation})
+                self._last_submit_at = now
+                submitted = True
+
+        latest = self.get_latest_result()
+        latest.update(
+            {
+                "enabled": True,
+                "backend": self.config.backend,
+                "submitted": submitted,
+                "trigger_mode": self.config.trigger_mode,
+            }
+        )
+        return latest
+
+    def _ensure_worker(self):
+        if self._worker and self._worker.is_alive():
+            return
+        self._stop_event.clear()
+        self._worker = threading.Thread(target=self._worker_loop, daemon=True)
+        self._worker.start()
+
+    def _worker_loop(self):
+        while not self._stop_event.is_set():
+            try:
+                job = self._queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+
+            started = time.perf_counter()
+            try:
+                detections = self._infer(job["crop"])
+                inference_ms = round((time.perf_counter() - started) * 1000, 2)
+                with self._lock:
+                    if job.get("generation") != self._generation:
+                        continue
+                    detections = self._apply_lightweight_tracking(detections, now=time.time())
+                    self._latest_result = self._build_detection_result(
+                        detections, inference_ms=inference_ms,
+                        submitted_at=job.get("submitted_at"), roi=job.get("roi"),
+                    )
+            except Exception as exc:
+                with self._lock:
+                    if job.get("generation") == self._generation:
+                        self._latest_result = self._status_result("inference_error", reason=str(exc))
+
+    def _should_submit(self, now: float, candidate_state: str) -> bool:
+        interval = max(0.1, float(self.config.min_interval_seconds or 1.0))
+        if now - self._last_submit_at < interval:
+            return False
+        mode = str(self.config.trigger_mode or "candidate").strip().lower()
+        if mode == "always":
+            return True
+        return str(candidate_state or "").strip().lower() in {"person", "uncertain"}
+
+    def _put_latest_job(self, job: dict[str, Any]):
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+        try:
+            self._queue.put_nowait(job)
+        except queue.Full:
+            pass
+
+    def _load_model(self):
+        if self._net is not None:
+            return self._net
+        backend = str(self.config.backend or "").strip().lower()
+        if backend == "opencv_dnn_onnx":
+            self._net = load_onnx_net(self.config.model_path, engine=self.config.dnn_engine)
+            return self._net
+        if backend == "ultralytics_yolo":
+            if self._model_factory is not None:
+                self._net = self._model_factory(self.config.model_path)
+                return self._net
+            try:
+                from ultralytics import YOLO
+            except Exception as exc:
+                raise RuntimeError("ultralytics_unavailable") from exc
+            self._net = YOLO(self.config.model_path)
+            return self._net
+        raise RuntimeError(f"unsupported_backend:{self.config.backend}")
+        return self._net
+
+    def _infer(self, crop: np.ndarray) -> list[dict[str, Any]]:
+        net = self._load_model()
+        size = max(96, int(self.config.input_size or 320))
+        backend = str(self.config.backend or "").strip().lower()
+        if backend == "ultralytics_yolo":
+            results = net(
+                crop,
+                imgsz=size,
+                conf=float(self.config.confidence_threshold),
+                verbose=False,
+            )
+            return self._parse_ultralytics_results(results, crop_shape=crop.shape[:2])
+
+        # YOLO was trained with aspect-preserving letterbox images. Stretching
+        # a 352x288 camera image (or a tall cabin ROI) into a square changes
+        # human shape and disproportionately hurts crouching/low occupants.
+        detections = self._infer_letterbox_view(net, crop, size)
+        height, width = crop.shape[:2]
+        if min(height, width) >= 96:
+            # A second, overlapping lower-cabin view keeps low occupants at a
+            # useful scale. Only person detections supplement the main view.
+            offset_y = int(height * 0.35)
+            for item in self._infer_letterbox_view(net, crop[offset_y:], size):
+                if item["class_id"] in self.config.person_class_ids:
+                    item["box"]["y"] += offset_y
+                    detections.append(item)
+        return self._suppress_duplicates(detections)
+
+    def _infer_letterbox_view(self, net, image: np.ndarray, size: int) -> list[dict[str, Any]]:
+        height, width = image.shape[:2]
+        scale = min(size / width, size / height)
+        scaled_w, scaled_h = max(1, round(width * scale)), max(1, round(height * scale))
+        pad_x, pad_y = (size - scaled_w) // 2, (size - scaled_h) // 2
+        canvas = np.full((size, size, 3), 114, dtype=np.uint8)
+        canvas[pad_y:pad_y + scaled_h, pad_x:pad_x + scaled_w] = cv2.resize(image, (scaled_w, scaled_h))
+        net.setInput(cv2.dnn.blobFromImage(canvas, 1.0 / 255.0, (size, size), swapRB=True, crop=False))
+        parsed = self._parse_yolo_output(net.forward(), crop_shape=(size, size), input_size=size)
+        restored = []
+        for item in parsed:
+            box = item["box"]
+            left = max(0, (box["x"] - pad_x) / (scaled_w / width))
+            top = max(0, (box["y"] - pad_y) / (scaled_h / height))
+            right = min(width, (box["x"] + box["width"] - pad_x) / (scaled_w / width))
+            bottom = min(height, (box["y"] + box["height"] - pad_y) / (scaled_h / height))
+            if right <= left or bottom <= top:
+                continue
+            item["box"] = {"x": int(left), "y": int(top),
+                           "width": max(1, int(right - left)), "height": max(1, int(bottom - top))}
+            restored.append(item)
+        return restored
+
+    def _suppress_duplicates(self, detections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # Suppress within each class so an overlapping object cannot erase a
+        # person. Merge the two views before tracking/counting, never add counts.
+        selected = []
+        for class_id in sorted({item["class_id"] for item in detections}):
+            group = [item for item in detections if item["class_id"] == class_id]
+            boxes = [[item["box"][k] for k in ("x", "y", "width", "height")] for item in group]
+            indexes = cv2.dnn.NMSBoxes(boxes, [float(item["confidence"]) for item in group],
+                                       float(self.config.confidence_threshold), float(self.config.nms_threshold))
+            selected.extend(group[int(index)] for index in np.asarray(indexes).reshape(-1))
+        return sorted(selected, key=lambda item: item["confidence"], reverse=True)[:max(1, self.config.max_detections)]
+
+    def _parse_ultralytics_results(
+        self,
+        results: Any,
+        *,
+        crop_shape: tuple[int, int],
+    ) -> list[dict[str, Any]]:
+        if results is None:
+            return []
+        first = results[0] if isinstance(results, (tuple, list)) and results else results
+        boxes = getattr(first, "boxes", None)
+        if boxes is None:
+            return []
+
+        xyxy = self._as_numpy(getattr(boxes, "xyxy", []))
+        confidences = self._as_numpy(getattr(boxes, "conf", []))
+        class_ids = self._as_numpy(getattr(boxes, "cls", []))
+        if xyxy.size == 0:
+            return []
+        xyxy = np.asarray(xyxy, dtype=np.float32).reshape(-1, 4)
+        confidences = np.asarray(confidences, dtype=np.float32).reshape(-1)
+        class_ids = np.asarray(class_ids, dtype=np.float32).reshape(-1)
+
+        crop_h, crop_w = crop_shape
+        detections = []
+        for index, coords in enumerate(xyxy):
+            confidence = float(confidences[index]) if index < len(confidences) else 0.0
+            if confidence < float(self.config.confidence_threshold):
+                continue
+            class_id = int(class_ids[index]) if index < len(class_ids) else -1
+            x1, y1, x2, y2 = [float(value) for value in coords]
+            left = max(0, min(crop_w - 1, int(round(x1))))
+            top = max(0, min(crop_h - 1, int(round(y1))))
+            right = max(left + 1, min(crop_w, int(round(x2))))
+            bottom = max(top + 1, min(crop_h, int(round(y2))))
+            detections.append(
+                {
+                    "class_id": class_id,
+                    "label": self._label_for(class_id),
+                    "confidence": round(confidence, 4),
+                    "box": {
+                        "x": int(left),
+                        "y": int(top),
+                        "width": int(right - left),
+                        "height": int(bottom - top),
+                    },
+                }
+            )
+        return detections[: max(1, int(self.config.max_detections or 20))]
+
+    def _apply_lightweight_tracking(self, detections: list[dict[str, Any]], *, now: Optional[float] = None) -> list[dict[str, Any]]:
+        timestamp = float(time.time() if now is None else now)
+        matched_track_ids: set[int] = set()
+        tracked: list[dict[str, Any]] = []
+
+        for detection in detections:
+            box = detection.get("box") or {}
+            center = self._box_center(box)
+            class_id = int(detection.get("class_id", -1))
+            track_id = self._match_track(class_id, center, matched_track_ids)
+            if track_id is None:
+                track_id = self._next_track_id
+                self._next_track_id += 1
+                self._tracks[track_id] = {
+                    "class_id": class_id,
+                    "center": center,
+                    "previous_center": center,
+                    "first_seen": timestamp,
+                    "last_seen": timestamp,
+                    "hits": 1,
+                }
+            else:
+                previous_center = self._tracks[track_id].get("center", center)
+                previous_seen = float(self._tracks[track_id].get("last_seen", timestamp) or timestamp)
+                elapsed = max(0.001, timestamp - previous_seen)
+                self._tracks[track_id]["center"] = center
+                self._tracks[track_id]["previous_center"] = previous_center
+                self._tracks[track_id]["last_seen"] = timestamp
+                self._tracks[track_id]["hits"] = int(self._tracks[track_id].get("hits", 0) or 0) + 1
+                self._tracks[track_id]["speed"] = round(self._distance(center, previous_center) / elapsed, 2)
+
+            matched_track_ids.add(track_id)
+            first_seen = float(self._tracks[track_id].get("first_seen", timestamp) or timestamp)
+            item = dict(detection)
+            item["track_id"] = track_id
+            item["dwell_seconds"] = round(max(0.0, timestamp - first_seen), 2)
+            item["track_hits"] = int(self._tracks[track_id].get("hits", 1) or 1)
+            item["track_confirmed"] = bool(item["track_hits"] >= 2)
+            item["track_speed"] = float(self._tracks[track_id].get("speed", 0.0) or 0.0)
+            tracked.append(item)
+
+        self._prune_tracks(timestamp, keep_ids=matched_track_ids)
+        return tracked
+
+    def _match_track(
+        self,
+        class_id: int,
+        center: tuple[float, float],
+        matched_track_ids: set[int],
+    ) -> Optional[int]:
+        best_id = None
+        best_distance = float("inf")
+        for track_id, track in self._tracks.items():
+            if track_id in matched_track_ids:
+                continue
+            if int(track.get("class_id", -1)) != class_id:
+                continue
+            distance = self._distance(center, track.get("center", center))
+            if distance < best_distance:
+                best_distance = distance
+                best_id = track_id
+        return best_id if best_distance <= 40.0 else None
+
+    def _prune_tracks(self, now: float, *, keep_ids: set[int]):
+        stale_ids = [
+            track_id
+            for track_id, track in self._tracks.items()
+            if track_id not in keep_ids and now - float(track.get("last_seen", now) or now) > 5.0
+        ]
+        for track_id in stale_ids:
+            self._tracks.pop(track_id, None)
+
+    def _box_center(self, box: dict[str, Any]) -> tuple[float, float]:
+        x = float(box.get("x", 0.0) or 0.0)
+        y = float(box.get("y", 0.0) or 0.0)
+        width = float(box.get("width", 0.0) or 0.0)
+        height = float(box.get("height", 0.0) or 0.0)
+        return (x + width / 2.0, y + height / 2.0)
+
+    def _distance(self, first: tuple[float, float], second: Any) -> float:
+        sx, sy = second if isinstance(second, tuple) and len(second) == 2 else first
+        return float(((first[0] - sx) ** 2 + (first[1] - sy) ** 2) ** 0.5)
+
+    def _as_numpy(self, value: Any) -> np.ndarray:
+        if hasattr(value, "detach"):
+            value = value.detach()
+        if hasattr(value, "cpu"):
+            value = value.cpu()
+        if hasattr(value, "numpy"):
+            value = value.numpy()
+        return np.asarray(value)
+
+    def _parse_yolo_output(self, output: Any, *, crop_shape: tuple[int, int], input_size: int) -> list[dict[str, Any]]:
+        predictions = self._normalize_output(output)
+        boxes: list[list[int]] = []
+        confidences: list[float] = []
+        class_ids: list[int] = []
+        crop_h, crop_w = crop_shape
+        scale_x = float(crop_w) / float(input_size)
+        scale_y = float(crop_h) / float(input_size)
+
+        for row in predictions:
+            if row.shape[0] < 6:
+                continue
+
+            x, y, width, height = [float(v) for v in row[:4]]
+            if max(abs(x), abs(y), abs(width), abs(height)) <= 2.0:
+                x *= input_size
+                y *= input_size
+                width *= input_size
+                height *= input_size
+
+            if row.shape[0] >= 85:
+                objectness = float(row[4])
+                scores = row[5:]
+                class_id = int(np.argmax(scores))
+                confidence = float(scores[class_id]) * objectness
+            else:
+                scores = row[4:]
+                class_id = int(np.argmax(scores))
+                confidence = float(scores[class_id])
+
+            if confidence < float(self.config.confidence_threshold):
+                continue
+
+            left = int((x - width / 2.0) * scale_x)
+            top = int((y - height / 2.0) * scale_y)
+            box_w = int(width * scale_x)
+            box_h = int(height * scale_y)
+            left = max(0, min(crop_w - 1, left))
+            top = max(0, min(crop_h - 1, top))
+            box_w = max(1, min(crop_w - left, box_w))
+            box_h = max(1, min(crop_h - top, box_h))
+
+            boxes.append([left, top, box_w, box_h])
+            confidences.append(confidence)
+            class_ids.append(class_id)
+
+        if not boxes:
+            return []
+
+        indexes = []
+        for class_id in sorted(set(class_ids)):
+            group = [index for index, value in enumerate(class_ids) if value == class_id]
+            selected = cv2.dnn.NMSBoxes(
+                [boxes[index] for index in group], [confidences[index] for index in group],
+                float(self.config.confidence_threshold), float(self.config.nms_threshold),
+            )
+            indexes.extend(group[int(index)] for index in np.asarray(selected).reshape(-1))
+        indexes.sort(key=lambda index: confidences[index], reverse=True)
+        detections = []
+        for index in indexes[: max(1, int(self.config.max_detections or 20))]:
+            class_id = class_ids[index]
+            detections.append(
+                {
+                    "class_id": class_id,
+                    "label": self._label_for(class_id),
+                    "confidence": round(float(confidences[index]), 4),
+                    "box": {
+                        "x": int(boxes[index][0]),
+                        "y": int(boxes[index][1]),
+                        "width": int(boxes[index][2]),
+                        "height": int(boxes[index][3]),
+                    },
+                }
+            )
+        return detections
+
+    def _normalize_output(self, output: Any) -> np.ndarray:
+        if isinstance(output, (tuple, list)):
+            output = output[0]
+        predictions = np.asarray(output)
+        predictions = np.squeeze(predictions)
+        if predictions.ndim == 1:
+            predictions = predictions.reshape(1, -1)
+        if predictions.ndim == 3:
+            predictions = np.squeeze(predictions, axis=0)
+        if predictions.ndim != 2:
+            return np.empty((0, 0), dtype=np.float32)
+        if predictions.shape[0] < predictions.shape[1] and predictions.shape[0] in {6, 7, 84, 85}:
+            predictions = predictions.T
+        return predictions.astype(np.float32, copy=False)
+
+    def _build_detection_result(
+        self,
+        detections: list[dict[str, Any]],
+        *,
+        inference_ms: float,
+        submitted_at: Optional[float],
+        roi: Optional[dict[str, int]],
+    ) -> dict[str, Any]:
+        person_ids = set(self.config.person_class_ids)
+        people = [item for item in detections if int(item["class_id"]) in person_ids]
+        confirmed_people = [item for item in people if item.get("track_confirmed")]
+        eligible_people = [item for item in confirmed_people
+                           if float(item.get('confidence', 0)) >= self.config.person_confirm_threshold]
+        count_review = self._count_review.update(len(eligible_people), submitted_at)
+        objects = [item for item in detections if int(item["class_id"]) not in person_ids]
+        max_dwell_seconds = max(
+            [float(item.get("dwell_seconds", 0.0) or 0.0) for item in detections],
+            default=0.0,
+        )
+        if people:
+            best = max(people, key=lambda item: float(item["confidence"]))
+            state = "person"
+            confidence = float(best["confidence"])
+            reason = "ai_person_detected"
+        elif objects:
+            best = max(objects, key=lambda item: float(item["confidence"]))
+            state = "object"
+            confidence = float(best["confidence"])
+            reason = "ai_object_detected"
+        else:
+            state = "none"
+            confidence = 0.0
+            reason = "ai_no_target"
+
+        return {
+            "enabled": True,
+            "backend": self.config.backend,
+            "status": "inferred",
+            "state": state,
+            "detected": state == "person",
+            "confidence": round(confidence, 4),
+            "reason": reason,
+            "detections": detections,
+            "target_count": len(people),
+            "person_count": len(people),
+            "confirmed_person_count": len(confirmed_people),
+            'count_eligible_person_count': len(eligible_people),
+            **count_review,
+            "active_track_ids": sorted(int(item["track_id"]) for item in detections if item.get("track_id") is not None),
+            "object_count": len(objects),
+            "object_labels": sorted({str(item.get("label") or "") for item in objects if item.get("label")}),
+            "max_dwell_seconds": round(max_dwell_seconds, 2),
+            "inference_ms": inference_ms,
+            "preprocessing": "letterbox_lower_detail" if self.config.backend == "opencv_dnn_onnx" else "backend_native",
+            "count_scope": "visible_person_detections_not_verified_occupancy_count",
+            "submitted_at": submitted_at,
+            "updated_at": time.time(),
+            "roi": roi,
+        }
+
+    def annotate_frame(self, frame: np.ndarray, result: dict[str, Any]) -> np.ndarray:
+        annotated = frame.copy()
+        if annotated.size == 0:
+            return annotated
+
+        roi = result.get("roi") if isinstance(result, dict) else None
+        offset_x = int((roi or {}).get("x", 0) or 0) if isinstance(roi, dict) else 0
+        offset_y = int((roi or {}).get("y", 0) or 0) if isinstance(roi, dict) else 0
+        if isinstance(roi, dict):
+            self._draw_rect(
+                annotated,
+                {
+                    "x": offset_x,
+                    "y": offset_y,
+                    "width": int(roi.get("width", 0) or 0),
+                    "height": int(roi.get("height", 0) or 0),
+                },
+                color=(255, 180, 0),
+                label="AI ROI",
+            )
+
+        for detection in (result.get("detections") or []) if isinstance(result, dict) else []:
+            if not isinstance(detection, dict):
+                continue
+            box = detection.get("box") or {}
+            if not isinstance(box, dict):
+                continue
+            label = str(detection.get("label") or "target")
+            text = self._annotation_label(detection)
+            self._draw_rect(
+                annotated,
+                {
+                    "x": offset_x + int(box.get("x", 0) or 0),
+                    "y": offset_y + int(box.get("y", 0) or 0),
+                    "width": int(box.get("width", 0) or 0),
+                    "height": int(box.get("height", 0) or 0),
+                },
+                color=(0, 220, 120) if label == "person" else (80, 160, 255),
+                label=text,
+            )
+        return annotated
+
+    def _draw_rect(self, image: np.ndarray, box: dict[str, int], *, color: tuple[int, int, int], label: str):
+        h, w = image.shape[:2]
+        x1 = max(0, min(w - 1, int(box.get("x", 0) or 0)))
+        y1 = max(0, min(h - 1, int(box.get("y", 0) or 0)))
+        x2 = max(x1 + 1, min(w, x1 + int(box.get("width", 0) or 0)))
+        y2 = max(y1 + 1, min(h, y1 + int(box.get("height", 0) or 0)))
+        cv2.rectangle(image, (x1, y1), (x2 - 1, y2 - 1), color, 2)
+        if label:
+            text_y = max(12, y1 - 4)
+            cv2.putText(
+                image,
+                label,
+                (x1, text_y),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                color,
+                1,
+                cv2.LINE_AA,
+            )
+
+    def _annotation_label(self, detection: dict[str, Any]) -> str:
+        label = str(detection.get("label") or "target")
+        confidence = detection.get("confidence")
+        parts = [f"{label} {float(confidence):.2f}" if isinstance(confidence, (float, int)) else label]
+        track_id = detection.get("track_id")
+        if track_id is not None:
+            parts.append(f"#{track_id}")
+        dwell_seconds = detection.get("dwell_seconds")
+        if isinstance(dwell_seconds, (float, int)):
+            parts.append(f"{float(dwell_seconds):.1f}s")
+        return " ".join(parts)
+
+    def _crop_roi(self, frame: np.ndarray, roi: ROI, *, mask: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        h, w = frame.shape[:2]
+        x1 = max(0, int(roi.x))
+        y1 = max(0, int(roi.y))
+        x2 = min(w, int(roi.x + roi.width))
+        y2 = min(h, int(roi.y + roi.height))
+        if x2 <= x1 or y2 <= y1:
+            return None
+        crop = frame[y1:y2, x1:x2].copy()
+        if mask is None or mask.size == 0 or mask.shape[:2] < (y2, x2):
+            return crop
+        roi_mask = mask[y1:y2, x1:x2].astype(np.uint8)
+        if not np.any(roi_mask):
+            return None
+        return cv2.bitwise_and(crop, crop, mask=roi_mask)
+
+    def _label_for(self, class_id: int) -> str:
+        if 0 <= class_id < len(self.config.labels):
+            return self.config.labels[class_id]
+        return f"class_{class_id}"
+
+    def _status_result(self, status: str, *, reason: str = "") -> dict[str, Any]:
+        return {
+            "enabled": bool(self.config.enabled),
+            "backend": self.config.backend,
+            "status": status,
+            "state": "unknown" if self.config.enabled else "disabled",
+            "detected": False,
+            "confidence": 0.0,
+            "reason": reason or status,
+            "detections": [],
+            "target_count": 0,
+        }
+
+    def _roi_payload(self, roi: ROI) -> dict[str, int]:
+        return {
+            "x": int(roi.x),
+            "y": int(roi.y),
+            "width": int(roi.width),
+            "height": int(roi.height),
+        }

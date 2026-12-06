@@ -1,0 +1,20 @@
+{
+  "host": "127.0.0.1",
+  "port": 8000,
+  "db_path": "./data/elevator.db",
+  "auth_enabled": true,
+  "operator_token": "",
+  "enable_voice": false,
+  "enable_push": false,
+  "push_enabled": false,
+  "wechat_enabled": false,
+  "ai_vision_enabled": true,
+  "ai_vision_backend": "opencv_dnn_onnx",
+  "ai_vision_model_path": "./assets/models/yolov8n.onnx",
+  "ai_vision_input_size": 640,
+  "ai_vision_confidence_threshold": 0.35,
+  "ai_vision_person_confirm_threshold": 0.55,
+  "ai_vision_min_interval_seconds": 1.0,
+  "ai_vision_trigger_mode": "always",
+  "ai_vision_dnn_engine": "auto"
+}

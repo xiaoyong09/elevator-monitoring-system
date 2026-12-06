@@ -1,0 +1,14 @@
+{
+  "repository": "alihassanml/Smoking-detection-yolo11",
+  "revision": "bbef478fad3d6d18e4a18bf02fadce1a09f55e15",
+  "url": "https://raw.githubusercontent.com/alihassanml/Smoking-detection-yolo11/bbef478fad3d6d18e4a18bf02fadce1a09f55e15/best.onnx",
+  "sha256": "ddc8cae492f0c28e1ccbadb11560de49b436dd4544f4382a361d3b047f02f38f",
+  "original_labels": [
+    "Smooking"
+  ],
+  "output_format": "yolo_v8",
+  "input_size": 640,
+  "status": "experimental_not_field_validated",
+  "upstream_declared_license": "MIT",
+  "note": "上游声明不替代对训练数据及基础模型权利的核查；后续分发前复核。仅表示疑似吸烟候选，未验证电梯准确率。"
+}

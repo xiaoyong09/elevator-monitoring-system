@@ -1,0 +1,23 @@
+# 电梯智能监测与语音交互系统 - Python 依赖
+# 锁定版本，确保 OpenCV 5 与各组件兼容
+
+# Web 框架
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.27.0,<1.0.0
+websockets>=15.0,<16.0
+wsproto>=1.2,<2.0
+pydantic>=2.5.0,<3.0.0
+
+# 视频处理 / 计算机视觉（OpenCV 5）
+opencv-python>=5.0.0,<6.0.0
+numpy>=2.0.0,<3.0.0
+
+# HTTP 客户端（camera_talkback / voice_service）
+httpx>=0.27.0,<1.0.0
+
+# audioop 在 Python 3.13+ 已从标准库移除，需要兼容包
+audioop-lts>=0.2.1; python_version >= "3.13"
+
+# 语音 TTS（可选，按需启用）
+pyttsx3>=2.90; sys_platform == "win32"
+gTTS>=2.5.0

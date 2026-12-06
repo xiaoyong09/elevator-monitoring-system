@@ -1,0 +1,13 @@
+{
+  "note": "示例坐标，仅对应640x480画面。必须按实际录像重新标定，不能直接作为现场配置。",
+  "config": {
+    "suspect_threshold": 90,
+    "door_variance_threshold": 500,
+    "door_consecutive_frames": 2,
+    "evidence_review_window_seconds": 8
+  },
+  "rois": [
+    {"type": "door", "x": 300, "y": 40, "width": 24, "height": 260},
+    {"type": "detection", "x": 20, "y": 80, "width": 600, "height": 380}
+  ]
+}

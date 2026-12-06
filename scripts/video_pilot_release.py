@@ -1,0 +1,5 @@
+"""Shared, explicit release identity for frozen app, installer and verification."""
+RELEASE_DATE = "20261204"
+RELEASE = "2026.12.04-office-test.4"
+BUILD_KEY = "20261204-office-test4"
+RUNTIME_NAME = "ElevatorMonitorOfficeTest"

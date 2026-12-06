@@ -1,0 +1,39 @@
+{
+  "release": "2026.12.04-office-test.4",
+  "demonstration_data": true,
+  "real_camera_connected": false,
+  "actual_audio_played": false,
+  "video_kind": "actual_ui_screenshot_tour_not_continuous_screen_recording",
+  "screenshots": 9,
+  "video_seconds": 36,
+  "video": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 1600,
+        "height": 1080,
+        "pix_fmt": "yuv420p"
+      }
+    ],
+    "format": {
+      "duration": "36.000000"
+    }
+  },
+  "files": {
+    "01-监控大屏.png": "e467df4adc48fbcafe951fa22adde5462468167226a9cc547c0c2b0e50712583",
+    "02-设备管理.png": "8b8b6978d42a8536ef1d1010775ac7848cf0b9f95986db36fad9be1ddbb5e276",
+    "03-参数与区域配置.png": "84759698de5519ccfbb122b90d3e5b81cf0c10215e2b9a9d26134d248e18cc97",
+    "04-设备状态诊断.png": "cb7db23c348185ec2a73f512a3b78accc3f0f74a920977018b0ff912e9913e9a",
+    "05-报警留证.png": "e2a24d98388673cd138df7e256d7556166848f50918a1faa1b8fbc89b9b7f153",
+    "06-语音联调.png": "8911c5998f59dd704e69b76db849e40d17a03461fcae55f9b50ea261b70eb55f",
+    "07-语音阶段诊断.png": "fa59e8f98c8bc2baece01dc267af28b5fdfab92668198bf864d0f50606a7c42d",
+    "08-工单闭环.png": "9ea46a7988c1b2bb1e59c18d6d5b2dde189c20b4271dd8b488dfaa0e356e8081",
+    "09-生命周期.png": "c85ec2265ee14aad00924296115ffa8bde770452ea732eeabec8ee5c020c5142",
+    "功能介绍与PPT素材使用说明.md": "0041b0fb840eac601f31be44933d509b9ec2304f4762eb96f8c36e0fdf29877b",
+    "功能界面演示.mp4": "a2a722056bfe4451578c0e7cadf2c05e134682b4de050aaacdd6bcef8400a559",
+    "截图索引.jpg": "19ace87bc43cfcfdfbc6cbba5bf0c78cff27087f53e5bfd0f756a099d957b84b",
+    "视频抽帧核对.jpg": "69af623fdb51c942f2939c9b91d4c4ea840fedea36128f7d3fe5fd5aa8c16605"
+  }
+}

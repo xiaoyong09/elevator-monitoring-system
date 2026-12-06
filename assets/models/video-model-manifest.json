@@ -1,0 +1,26 @@
+[
+  {
+    "path": "assets/models/yolov8n.onnx",
+    "url": "https://raw.githubusercontent.com/Hyuto/yolov8-onnxruntime-web/master/public/model/yolov8n.onnx",
+    "size": 12821996,
+    "sha256": "505648ada344cd9f3f31e51d49c489c070819bc96cc758258a8fd51488e00579"
+  },
+  {
+    "path": "data/validation/video-only/bus.jpg",
+    "url": "https://raw.githubusercontent.com/ultralytics/ultralytics/main/ultralytics/assets/bus.jpg",
+    "size": 137419,
+    "sha256": "c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63"
+  },
+  {
+    "path": "assets/models/SOURCE_README.md",
+    "url": "https://raw.githubusercontent.com/Hyuto/yolov8-onnxruntime-web/master/README.md",
+    "size": 2197,
+    "sha256": "d18d95a6839a2963ffa46f9edef229fed8da06f10533ebdcca0160508bc01d5f"
+  },
+  {
+    "path": "assets/models/ULTRALYTICS_LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/ultralytics/ultralytics/main/LICENSE",
+    "size": 34523,
+    "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+  }
+]
