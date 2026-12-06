@@ -1,7 +1,7 @@
 """Read labelled count-absorbed omitted facts and their corrections after restart."""
 import json
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -29,7 +29,7 @@ with sync_playwright() as p:
     supply=get(prefix+f"/tasks/{objects['task']}/cleaning/supplies");line=next(row for row in supply['items'] if row['id']==objects['plan'])
     assert line['omitted_posted_quantity']==0 and line['outstanding_quantity']==objects['expectedRemaining'] and line['placed_quantity']==1
     assert len(supply['records'])==2;initial=next(row for row in supply['records'] if row['kind']=='INITIAL');assert initial['lines'][0]['placed_quantity']==0 and initial['lines'][0]['missing_quantity']==3
-    day=datetime.now().strftime('%Y-%m-%d');record=next(row for row in get(prefix+f'/reports/consumption?start={day}&end={day}')['records'] if row['id']==objects['movement']);assert record['source_kind']=='COUNTED_CONSUME' and record['quantity']==0 and record['original_quantity']==1
+    day=datetime.fromisoformat(movement['created_at'].replace('Z','+00:00')).astimezone(timezone(timedelta(hours=8))).date().isoformat();record=next(row for row in get(prefix+f'/reports/consumption?start={day}&end={day}')['records'] if row['id']==objects['movement']);assert record['source_kind']=='COUNTED_CONSUME' and record['quantity']==0 and record['original_quantity']==1
     checks.append('Corrected net consumption, restored shortage and separate real delivery survive with original receipt unchanged')
     members={row['id']:row for row in get(prefix+'/administration')['members']};assert not members[posted['decided_by']]['enabled'] and not members[correction['decided_by']]['enabled'] and not members[posted['source']['countBoundary']['approvedBy']]['enabled']
     anonymous=browser.new_context(ignore_https_errors=True);assert anonymous.request.get(base+path).status==401
