@@ -11,6 +11,7 @@ Save-Fixture
 [IO.File]::AppendAllText($opsDump,'tampered');Must-Reject {& (Join-Path $PSScriptRoot 'Test-BackupBundle.ps1') -BackupDirectory $opsFixture}
 $opsManifest.files[0].path='../outside';Save-Fixture;Must-Reject {& (Join-Path $PSScriptRoot 'Test-BackupBundle.ps1') -BackupDirectory $opsFixture}
 $opsManifest.files[0].path=$opsDump;Save-Fixture;Must-Reject {& (Join-Path $PSScriptRoot 'Test-BackupBundle.ps1') -BackupDirectory $opsFixture}
+[IO.File]::WriteAllText($opsDump,'synthetic test bytes, not a database')
 $opsManifest.files[0].path='database.dump';$opsManifest.files+=@{path='database.dump';bytes=0;sha256='0'*64};Save-Fixture;Must-Reject {& (Join-Path $PSScriptRoot 'Test-BackupBundle.ps1') -BackupDirectory $opsFixture}
 Must-Reject {& (Join-Path $PSScriptRoot 'Test-DeploymentReadiness.ps1') -ReleaseDirectory $opsFixture -BaseUrl 'https://example.com' -AllowLoopbackSelfSigned}
 Must-Reject {& (Join-Path $PSScriptRoot 'Test-DeploymentReadiness.ps1') -ReleaseDirectory $opsFixture -BaseUrl 'https://localhost?token=secret'}

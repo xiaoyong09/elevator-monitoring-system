@@ -107,6 +107,9 @@ with sync_playwright() as p:
         direct=get(manager,restores+'?reversalId='+reversal)['records'][0]['id']
         assert balance()==9
         assert region.get_by_role('button',name='独立批准误纠正恢复',exact=True).count()==0
+        region.get_by_role('button',name='检查可用独立复核人',exact=True).click()
+        expect(region).to_contain_text('可联系：')
+        assert any(x['id']==restorer_id for x in get(manager,base+'/correction-reviewers/reinstatement/'+direct)['records'])
         post(corrector,restores+f'/{direct}/approve',{'version':0,'note':'原纠正批准人不能自审恢复','confirmedTreatment':True},409,corrector_id)
         close(manager)
         checks.append('Request changes no stock or shortage and excludes original correction approver from restoration')
