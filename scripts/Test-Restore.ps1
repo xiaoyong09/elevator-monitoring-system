@@ -813,6 +813,9 @@ SELECT
         if($opsOmittedReversalTable.Trim() -eq 't'){
             $opsPlacementSql=$opsPlacementSql.Replace("OR m.reversed_quantity<>COALESCE((SELECT sum(c.quantity)","OR m.reversed_quantity<>COALESCE((SELECT sum(r.quantity) FROM material_omitted_reversals r JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.movement_id=m.id AND r.status='APPROVED'),0)+COALESCE((SELECT sum(c.quantity)")
         }
+        $opsHasReinstatements=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Cannot detect effective corrections for placement integrity'}
+        if($opsHasReinstatements.Trim() -eq 't'){$opsPlacementSql=$opsPlacementSql.Replace('sum(r.quantity) FROM material_omitted_reversals','sum(material_omitted_reversal_effective(r.id)) FROM material_omitted_reversals')}
         $opsPlacementProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc $opsPlacementSql
         if($LASTEXITCODE -ne 0 -or $opsPlacementProblems.Trim() -ne '0'){throw 'Restored placement reversals, original-store credits, effective shortages or original-period consumption evidence is inconsistent'}
         Write-Host 'Placement reversals retain immutable originals, independent approval, exact original-store/reference-price credits, effective shortages, net consumption, frozen acceptance and audit/outbox.'
@@ -917,9 +920,18 @@ SELECT
         }
     }
     if($opsOmittedReversalTable.Trim() -eq 't'){
-        $opsOmittedReversalSql=Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw
+        $opsReinstatementSupport=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -tAc "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL"
+        if($LASTEXITCODE -ne 0){throw 'Cannot detect reinstatement support'}
+        $opsReversalIntegrity=if($opsReinstatementSupport.Trim() -eq 't'){'Omitted-Reversal-With-Reinstatements-Integrity.sql'}else{'Omitted-Reversal-Integrity.sql'}
+        $opsOmittedReversalSql=Get-Content (Join-Path $PSScriptRoot $opsReversalIntegrity) -Raw
         $opsOmittedReversalProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsOmittedReversalSql
         if($LASTEXITCODE -ne 0 -or $opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting correction evidence differs'}
+        if($opsReinstatementSupport.Trim() -eq 't'){
+            $opsReinstatementSql=Get-Content (Join-Path $PSScriptRoot 'Omitted-Reinstatement-Integrity.sql') -Raw
+            $opsReinstatementProblems=& (Join-Path $opsBin 'psql.exe') -w -h 127.0.0.1 -p $opsConfig.databasePort -U $opsConfig.databaseUser -d $opsScratch -v ON_ERROR_STOP=1 -tAc $opsReinstatementSql
+            if($LASTEXITCODE -ne 0 -or $opsReinstatementProblems.Trim() -ne '0'){throw 'Restored omitted correction reinstatements differ'}
+            Write-Host 'Append-only omitted correction reinstatements, net quantities and original evidence verified.'
+        }
         Write-Host 'Omitted posting corrections, restored shortages and count-aware stock adjustments verified.'
     }
     Write-Host 'Independent snapshot reviews remain bound to original hashes; named sharing retains approved review, owner, deadline and audit history.'

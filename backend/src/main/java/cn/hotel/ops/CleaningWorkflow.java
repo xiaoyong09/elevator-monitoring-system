@@ -106,6 +106,7 @@ class CleaningWorkflow {
             if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM cleaning_supply_placement_reversals WHERE task_id=? AND status='REVIEW')",Boolean.class,t.get("id")))reasons.add("本房实际补物误记冲正仍待独立核实");
             if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM cleaning_supply_missing_corrections WHERE task_id=? AND status='REVIEW')",Boolean.class,t.get("id")))reasons.add("本房缺货误报更正仍待独立核实");
             if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM material_omitted_reversals r JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.task_id=? AND r.status='REVIEW')",Boolean.class,t.get("id")))reasons.add("本房已入账漏记纠正仍待独立核实");
+            if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM material_omitted_reinstatements x JOIN material_omitted_reversals r ON r.id=x.reversal_id JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.task_id=? AND x.status='REVIEW')",Boolean.class,t.get("id")))reasons.add("本房漏记误纠正恢复仍待独立核实");
             Long requiredMissing=db.queryForObject("SELECT count(*) FROM cleaning_supply_items p WHERE p.task_id=? AND p.required_for_acceptance AND cleaning_supply_remaining(p.id)>0",Long.class,t.get("id"));
             if(requiredMissing>0)reasons.add("本房交付必需品仍有缺货待补，请在原补物清单确认实际补送");
             if(!blockers(s,t).isEmpty())reasons.add("本位置仍有清洁检查缺陷或重大隐患未消除");
@@ -137,6 +138,7 @@ class CleaningWorkflow {
             evidence.put("missingCorrections",db.queryForList("SELECT id,plan_item_id,missing_quantity,source_sha256,requested_by,decided_by,decided_at,applied_revision FROM cleaning_supply_missing_corrections WHERE task_id=? AND status='APPROVED' ORDER BY plan_item_id,applied_revision",t.get("id")));
             evidence.put("omittedPostings",db.queryForList("SELECT id,case_id,plan_item_id,posting_mode,absorbed_count_id,quantity,material_omitted_effective(id) AS effective_quantity,source_sha256,requested_by,decided_by,decided_at,movement_id FROM material_omitted_postings WHERE task_id=? AND status='POSTED' ORDER BY id",t.get("id")));
             evidence.put("omittedPostingReversals",db.queryForList("SELECT r.id,r.posting_id,r.quantity,r.source_sha256,r.requested_by,r.decided_by,r.decided_at,r.movement_id,r.absorbed_count_id FROM material_omitted_reversals r JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.task_id=? AND r.status='APPROVED' ORDER BY r.id",t.get("id")));
+            evidence.put("omittedCorrectionReinstatements",db.queryForList("SELECT x.id,x.reversal_id,r.posting_id,x.quantity,x.source_sha256,x.requested_by,x.decided_by,x.decided_at,x.movement_id,x.absorbed_count_id FROM material_omitted_reinstatements x JOIN material_omitted_reversals r ON r.id=x.reversal_id JOIN material_omitted_postings p ON p.id=r.posting_id WHERE p.task_id=? AND x.status='APPROVED' ORDER BY x.id",t.get("id")));
             db.update("UPDATE cleaning_jobs SET active=false,acceptance_snapshot=?::jsonb WHERE task_id=?",write(evidence),t.get("id"));
         }else if("CANCEL".equals(action))db.update("UPDATE cleaning_jobs SET active=false WHERE task_id=?",t.get("id"));
     }

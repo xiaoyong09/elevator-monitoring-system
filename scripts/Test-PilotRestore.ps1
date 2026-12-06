@@ -69,8 +69,15 @@ try {
         }
     }
     if($opsManifest.counts.psobject.Properties.Name -contains 'material_omitted_reversals'){
-        $opsOmittedReversalProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Omitted-Reversal-Integrity.sql') -Raw) $opsScratch
+        $opsHasReinstatements=(Invoke-PilotSql $opsConfig "SELECT to_regprocedure('material_omitted_reversal_effective(uuid)') IS NOT NULL" $opsScratch).Trim() -eq 't'
+        $opsReversalIntegrity=if($opsHasReinstatements){'Omitted-Reversal-With-Reinstatements-Integrity.sql'}else{'Omitted-Reversal-Integrity.sql'}
+        $opsOmittedReversalProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot $opsReversalIntegrity) -Raw) $opsScratch
         if($opsOmittedReversalProblems.Trim() -ne '0'){throw 'Restored omitted posting corrections or count-aware stock treatment differ.'}
+        if($opsHasReinstatements){
+            $opsReinstatementProblems=Invoke-PilotSql $opsConfig (Get-Content (Join-Path $PSScriptRoot 'Omitted-Reinstatement-Integrity.sql') -Raw) $opsScratch
+            if($opsReinstatementProblems.Trim() -ne '0'){throw 'Restored omitted correction reinstatements differ.'}
+            Write-Host 'Append-only omitted correction reinstatements, net quantities and original evidence verified.'
+        }
         Write-Host 'Omitted posting corrections, restored shortages and count-aware stock adjustments verified.'
     }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
