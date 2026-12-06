@@ -86,7 +86,7 @@ try {
         Write-Host 'Placement restorations retain net consumption, shortage, original evidence and count-aware stock.'
     }
     $opsPhotoSql="SELECT COALESCE(json_agg(p),'[]'::json)::text FROM (SELECT storage_key,size_bytes,sha256 FROM media_assets UNION ALL SELECT storage_key,size_bytes,sha256 FROM cleaning_check_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM linen_review_photos UNION ALL SELECT storage_key,size_bytes,sha256 FROM patrol_exception_photos) p"
-    $opsPhotos=Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch | ConvertFrom-Json
+    $opsPhotos=(Invoke-PilotSql $opsConfig $opsPhotoSql $opsScratch) -join "`n" | ConvertFrom-Json
     $opsUploadRoot=[IO.Path]::GetFullPath((Join-Path $opsBackup 'uploads'))
     foreach($opsPhoto in $opsPhotos){
         $opsPath=[IO.Path]::GetFullPath((Join-Path $opsUploadRoot $opsPhoto.storage_key))
