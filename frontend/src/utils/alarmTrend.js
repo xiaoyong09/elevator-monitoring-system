@@ -4,6 +4,7 @@ const ALARM_TYPE_LABELS = {
   trap: '困人报警',
   door_block: '挡门报警',
   door_cycle: '反复开关门',
+  ebike: '电动车入梯',
   offline: '设备离线',
   temperature: '温度异常',
   speed: '速度异常',

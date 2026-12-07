@@ -15,6 +15,7 @@ class AlarmType(str, Enum):
     TRAP = "trap"
     DOOR_BLOCK = "door_block"
     DOOR_CYCLE = "door_cycle"
+    EBIKE = "ebike"
     OFFLINE = "offline"
     TEMPERATURE = "temperature"
     SPEED = "speed"
@@ -139,6 +140,7 @@ class Alarm:
             AlarmType.TRAP: "困人报警",
             AlarmType.DOOR_BLOCK: "挡门报警",
             AlarmType.DOOR_CYCLE: "反复开关门",
+            AlarmType.EBIKE: "电动车入梯",
             AlarmType.OFFLINE: "设备离线",
             AlarmType.TEMPERATURE: "温度异常",
             AlarmType.SPEED: "速度异常",

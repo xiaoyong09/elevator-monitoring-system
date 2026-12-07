@@ -1,8 +1,17 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  Video,
+  Volume2,
+} from '@lucide/vue'
+
 export const metricIcons = {
-  assignee: '/assets/generated-icons/metric-assignee.png',
-  closedLoop: '/assets/generated-icons/metric-closed-loop.png',
-  overdue: '/assets/generated-icons/metric-overdue.png',
-  pending: '/assets/generated-icons/metric-pending.png',
-  videoStream: '/assets/generated-icons/metric-video-stream.png',
-  voice: '/assets/generated-icons/metric-voice.png',
+  assignee: UserCheck,
+  closedLoop: CheckCircle2,
+  overdue: AlertTriangle,
+  pending: Clock,
+  videoStream: Video,
+  voice: Volume2,
 }

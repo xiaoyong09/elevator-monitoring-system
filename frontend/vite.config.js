@@ -1,6 +1,41 @@
-﻿import { defineConfig } from 'vite'
+﻿import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { createDevBackendSupervisor } from './scripts/devBackendSupervisor.mjs'
+
+const STATIC_SPA_ROUTES = [
+  'elevators',
+  'alarms',
+  'work-orders',
+  'lifecycle',
+  'voice-lab',
+  'project-access',
+  'assignees',
+  'settings',
+  'audit',
+  'm',
+  'login',
+]
+
+function staticSpaFallbackPlugin() {
+  return {
+    name: 'static-spa-fallback',
+    closeBundle() {
+      const distDir = resolve(process.cwd(), 'dist')
+      const indexHtml = resolve(distDir, 'index.html')
+      if (!existsSync(indexHtml)) {
+        return
+      }
+      copyFileSync(indexHtml, resolve(distDir, '404.html'))
+      for (const route of STATIC_SPA_ROUTES) {
+        const routeDir = resolve(distDir, route)
+        mkdirSync(routeDir, { recursive: true })
+        copyFileSync(indexHtml, resolve(routeDir, 'index.html'))
+      }
+    },
+  }
+}
 
 export const BACKEND_HTTP_TARGET = 'http://127.0.0.1:8000'
 export const BACKEND_WS_TARGET = 'ws://127.0.0.1:8000'
@@ -89,7 +124,7 @@ function configureBackendProxy(proxy) {
 }
 
 export default defineConfig({
-  plugins: [backendUnavailableGuardPlugin(), vue()],
+  plugins: [backendUnavailableGuardPlugin(), vue(), staticSpaFallbackPlugin()],
   test: {
     exclude: ['scripts/devBackendSupervisor.test.mjs'],
   },

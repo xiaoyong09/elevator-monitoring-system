@@ -12,7 +12,7 @@ mobileApi.interceptors.request.use((config) => {
 })
 
 export const caseLabels = { waiting: '待接单', accepted: '已接单', arrived: '已到场', resolved: '待复核', closed: '已关闭', legacy_handling: '后台处理中' }
-export const alarmLabels = { trap: '疑似困人', door_block: '疑似挡门', door_cycle: '门异常', offline: '设备离线', temperature: '温度异常', speed: '速度异常', other: '其他异常' }
+export const alarmLabels = { trap: '疑似困人', door_block: '疑似挡门', door_cycle: '门异常', ebike: '电动车入梯', offline: '设备离线', temperature: '温度异常', speed: '速度异常', other: '其他异常' }
 export const notificationLabels = { queued: '等待发送', sending: '发送中', retry: '等待重试', blocked: '配置待完善', failed: '发送失败', uncertain: '发送结果待核查', provider_accepted: '企业微信平台已接收', cancelled: '已取消', redispatched: '已重新分派通知' }
 export const priorityLabels = { p1: 'P1紧急', p2: 'P2重要', p3: 'P3一般' }
 export function notificationKindLabel(kind = '') {

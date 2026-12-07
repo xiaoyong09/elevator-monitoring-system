@@ -41,6 +41,7 @@ class AlarmService:
         self._alarm_queue_overflow_count = 0
         self._processing = False
         self._process_thread: Optional[threading.Thread] = None
+        self._alarms_lock = threading.Lock()
         self._active_alarms: Dict[str, Alarm] = {}
 
     def start(self):
@@ -80,18 +81,24 @@ class AlarmService:
     def _handle_alarm_event(self, event: AlarmEvent):
         if event.event_type == "created":
             self.alarm_repository.save(event.alarm)
-            self._active_alarms[event.alarm.id] = event.alarm
+            with self._alarms_lock:
+                self._active_alarms[event.alarm.id] = event.alarm
         elif event.event_type == "resolved":
             self.alarm_repository.save(event.alarm)
-            self._active_alarms.pop(event.alarm.id, None)
+            with self._alarms_lock:
+                self._active_alarms.pop(event.alarm.id, None)
         elif event.event_type == "updated":
             self.alarm_repository.save(event.alarm)
             if event.alarm.status in [AlarmStatus.RESOLVED, AlarmStatus.CLOSED]:
-                self._active_alarms.pop(event.alarm.id, None)
+                with self._alarms_lock:
+                    self._active_alarms.pop(event.alarm.id, None)
 
         self._notify(event)
 
     def _enqueue_alarm_event(self, alarm: Alarm, event_type: str):
+        if event_type == "created":
+            with self._alarms_lock:
+                self._active_alarms[alarm.id] = alarm
         event = AlarmEvent(alarm=alarm, event_type=event_type)
         try:
             self._alarm_queue.put_nowait(event)
@@ -141,8 +148,28 @@ class AlarmService:
         self._enqueue_alarm_event(alarm, "created")
         return alarm
 
+    def create_ebike_alarm(self, elevator, *, description: str = "", detections: list | None = None) -> Alarm:
+        import uuid
+        from ..models.alarm import AlarmLevel, AlarmStatus
+
+        alarm = Alarm(
+            id=str(uuid.uuid4()),
+            elevator_id=getattr(elevator, "id", ""),
+            elevator_name=getattr(elevator, "name", "") or getattr(elevator, "id", ""),
+            alarm_type=AlarmType.EBIKE,
+            occurred_at=datetime.now(),
+            level=AlarmLevel.CRITICAL,
+            status=AlarmStatus.PENDING,
+            description=description or "检测到电动车/电瓶车进入轿厢，已触发阻梯警示",
+            location=getattr(elevator, "location", "") or "",
+            extra_data={"ebike_detections": detections or []},
+        )
+        self._enqueue_alarm_event(alarm, "created")
+        return alarm
+
     def resolve_alarm(self, alarm_id: str, handler: str = "", note: str = "") -> bool:
-        alarm = self._active_alarms.get(alarm_id)
+        with self._alarms_lock:
+            alarm = self._active_alarms.get(alarm_id)
         if not alarm:
             alarm = self.alarm_repository.get(alarm_id)
         if not alarm:
@@ -155,7 +182,8 @@ class AlarmService:
             alarm.handle_note = note
 
         self.alarm_repository.save(alarm)
-        self._active_alarms.pop(alarm.id, None)
+        with self._alarms_lock:
+            self._active_alarms.pop(alarm.id, None)
         self._record_alarm_audit("alarm.resolve", alarm, handler=handler, note=note)
         self._enqueue_alarm_event(alarm, "resolved")
         return True
@@ -167,7 +195,8 @@ class AlarmService:
 
         alarm.start_handle(handler, note)
         self.alarm_repository.save(alarm)
-        self._active_alarms[alarm.id] = alarm
+        with self._alarms_lock:
+            self._active_alarms[alarm.id] = alarm
         self._record_alarm_audit("alarm.start_handle", alarm, handler=handler, note=note)
         self._enqueue_alarm_event(alarm, "updated")
         return True
@@ -179,13 +208,15 @@ class AlarmService:
 
         alarm.close()
         self.alarm_repository.save(alarm)
-        self._active_alarms.pop(alarm.id, None)
+        with self._alarms_lock:
+            self._active_alarms.pop(alarm.id, None)
         self._record_alarm_audit("alarm.close", alarm)
         self._enqueue_alarm_event(alarm, "updated")
         return True
 
     def get_active_alarms(self) -> List[Alarm]:
-        return list(self._active_alarms.values())
+        with self._alarms_lock:
+            return list(self._active_alarms.values())
 
     def get_pending_alarms(self) -> List[Alarm]:
         return self.alarm_repository.pending()
@@ -251,12 +282,27 @@ class AlarmService:
             return None
 
     def check_alarm_exists(self, elevator_id: str, alarm_type: AlarmType) -> bool:
-        alarms = self.alarm_repository.list(
+        with self._alarms_lock:
+            for active in self._active_alarms.values():
+                if (
+                    active.elevator_id == elevator_id
+                    and active.alarm_type == alarm_type
+                    and active.status in (AlarmStatus.PENDING, AlarmStatus.HANDLING)
+                ):
+                    return True
+        pending = self.alarm_repository.list(
             elevator_id=elevator_id,
             status=AlarmStatus.PENDING,
             alarm_type=alarm_type,
         )
-        return len(alarms) > 0
+        if pending:
+            return True
+        handling = self.alarm_repository.list(
+            elevator_id=elevator_id,
+            status=AlarmStatus.HANDLING,
+            alarm_type=alarm_type,
+        )
+        return len(handling) > 0
 
     def update_alarm_location(self, alarm_id: str, latitude: float, longitude: float):
         alarm = self.alarm_repository.get(alarm_id)

@@ -1,0 +1,1289 @@
+/* ============================================================
+   电梯井道 · 工业安全风（Monitoring Screen Skin Layer）
+   作用域：.dashboard-screen-frame[data-screen-skin='shaft']
+   ============================================================ */
+
+@keyframes shaftCarTravel {
+  from {
+    transform: translateY(-20vh);
+  }
+  to {
+    transform: translateY(110vh);
+  }
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] {
+  --shaft-bg: #0d0e10;
+  --shaft-900: #141619;
+  --shaft-800: #1b1e22;
+  --shaft-700: #24282d;
+  --shaft-600: #30353b;
+  --shaft-line: #3a3f46;
+  --shaft-line-soft: #2a2e33;
+  --shaft-text: #ece8df;
+  --shaft-text-soft: #b8b3a9;
+  --shaft-muted: #807c74;
+  --shaft-amber: #ffb000;
+  --shaft-amber-hot: #ffc93d;
+  --shaft-amber-soft: rgba(255, 176, 0, 0.14);
+  --shaft-amber-glow: 0 0 8px rgba(255, 176, 0, 0.55);
+  --shaft-red: #ff4b3a;
+  --shaft-red-soft: rgba(255, 75, 58, 0.16);
+  --shaft-green: #62d68f;
+  --shaft-green-soft: rgba(98, 214, 143, 0.14);
+  --shaft-steel-blue: #9fb4c7;
+  --shaft-hazard: repeating-linear-gradient(-45deg, var(--shaft-amber) 0 8px, #121212 8px 16px);
+  --shaft-hazard-red: repeating-linear-gradient(-45deg, var(--shaft-red) 0 6px, #120a09 6px 12px);
+  --shaft-font-display: "Inter Variable", "Noto Sans SC Variable", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --shaft-font-led: "JetBrains Mono Variable", "Bahnschrift", "Consolas", monospace;
+
+  /* 桥接全局屏幕变量，使继承规则同步为井道工业色 */
+  --screen-text: var(--shaft-text);
+  --screen-border: var(--shaft-amber);
+  --screen-border-soft: var(--shaft-line);
+  --easy-green: var(--shaft-green);
+  --easy-amber: var(--shaft-amber);
+  --easy-red: var(--shaft-red);
+  --easy-blue: var(--shaft-steel-blue);
+
+  font-family: var(--shaft-font-display);
+  -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  color: var(--shaft-text);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 0%, #22262b 0%, transparent 60%),
+    var(--shaft-bg);
+}
+
+/* 1. 井道导轨与运行轿厢光带 */
+.dashboard-screen-frame[data-screen-skin='shaft']::before {
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0 calc(25% - 1px),
+      rgba(255, 176, 0, 0.05) calc(25% - 1px) 25%,
+      transparent 25% calc(75% - 1px),
+      rgba(255, 176, 0, 0.05) calc(75% - 1px) 75%,
+      transparent 75%
+    );
+  background-size: 100% 100%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft']::after {
+  top: 0;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 160px;
+  background: linear-gradient(180deg, transparent, rgba(255, 176, 0, 0.035), transparent);
+  animation: shaftCarTravel 16s ease-in-out infinite alternate;
+}
+
+/* 2. 顶部井道钢梁与安全警示条 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__top::before {
+  top: -10px;
+  left: -12px;
+  right: -12px;
+  height: 72px;
+  background: linear-gradient(180deg, #1d2024, #121417);
+  border-bottom: 1px solid var(--shaft-line);
+  filter: none;
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__top::after {
+  left: -12px;
+  right: -12px;
+  bottom: -4px;
+  height: 3px;
+  background: var(--shaft-hazard);
+  opacity: 0.85;
+  filter: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__title h1 {
+  color: var(--shaft-text);
+  font-family: var(--shaft-font-display);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 0 #000000;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__title p {
+  border-color: var(--shaft-line);
+  color: var(--shaft-text-soft);
+  background: var(--shaft-900);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__line {
+  bottom: -6px;
+  width: 120px;
+  height: 3px;
+  background: var(--shaft-amber);
+  box-shadow: var(--shaft-amber-glow);
+}
+
+/* 顶部按钮：钢制拨钮与琥珀呼梯主钮 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right {
+  align-items: center;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right .el-button {
+  --el-button-bg-color: var(--shaft-700);
+  --el-button-border-color: var(--shaft-line);
+  --el-button-text-color: var(--shaft-text);
+  --el-button-hover-bg-color: var(--shaft-600);
+  --el-button-hover-border-color: var(--shaft-600);
+  --el-button-hover-text-color: #ffffff;
+  --el-button-active-bg-color: var(--shaft-800);
+  --el-button-active-border-color: var(--shaft-amber);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 #000000;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right .el-button--primary {
+  --el-button-bg-color: var(--shaft-amber);
+  --el-button-border-color: var(--shaft-amber);
+  --el-button-text-color: #111111;
+  --el-button-hover-bg-color: var(--shaft-amber-hot);
+  --el-button-hover-border-color: var(--shaft-amber-hot);
+  --el-button-hover-text-color: #111111;
+  --el-button-active-bg-color: #e29d00;
+  --el-button-active-border-color: #e29d00;
+  font-weight: 700;
+  box-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-backend-reconnect {
+  border-color: var(--shaft-red);
+  border-radius: 4px;
+  color: #ffd7d3;
+  background: linear-gradient(90deg, rgba(255, 75, 58, 0.24), #180b0a);
+}
+
+/* 3. 时钟卡片 → 电梯轿厢楼层矩阵显示器 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card::before,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring {
+  align-content: center;
+  gap: 2px;
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  background:
+    radial-gradient(rgba(255, 176, 0, 0.08) 1px, transparent 1.2px) 0 0 / 4px 4px,
+    #050505;
+  box-shadow: inset 0 0 0 2px #2a2d31, inset 0 2px 6px #000000;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring::before,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring span {
+  font-family: var(--shaft-font-led);
+  color: var(--shaft-amber-hot);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring small {
+  color: var(--shaft-amber);
+  font-family: var(--shaft-font-led);
+  letter-spacing: 0.06em;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__top span {
+  color: var(--shaft-text-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__top strong {
+  font-family: var(--shaft-font-led);
+  color: var(--shaft-amber);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__date {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__date em {
+  border-color: rgba(255, 176, 0, 0.34);
+  border-radius: 3px;
+  color: var(--shaft-amber-hot);
+  background: var(--shaft-amber-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__status {
+  border-color: var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-text-soft);
+  background: var(--shaft-900);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__status i {
+  background: var(--shaft-green);
+  box-shadow: 0 0 8px rgba(98, 214, 143, 0.72);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__shift {
+  border-color: var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-text-soft);
+  background: var(--shaft-700);
+}
+
+/* 4. 电梯呼梯按钮式控件（Tab / 筛选 / 分屏 / 换肤 / 离线诊断按钮） */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs,
+.dashboard-screen-frame[data-screen-skin='shaft'] .time-slices {
+  border: 1px solid var(--shaft-line-soft);
+  border-radius: 4px;
+  background: var(--shaft-900);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.48);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-skin-toggle,
+.dashboard-screen-frame[data-screen-skin='shaft'] .offline-action-row button {
+  border: 1px solid var(--shaft-line);
+  border-radius: 4px;
+  color: var(--shaft-text-soft);
+  background: linear-gradient(180deg, #2b2f35, #1c1f23);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 #000000;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button::after,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button::before {
+  content: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-skin-toggle:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .offline-action-row button:hover {
+  border-color: var(--shaft-600);
+  color: var(--shaft-text);
+  background: linear-gradient(180deg, #32373e, #21252a);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button.active,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs button.active,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button.active {
+  border-color: var(--shaft-amber);
+  color: var(--shaft-amber-hot);
+  background: #1a1508;
+  box-shadow: inset 0 0 0 1px var(--shaft-amber), 0 0 10px rgba(255, 176, 0, 0.28);
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs {
+  gap: 2px;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs button {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding: 4px 2px;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs span {
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-filter-tabs b {
+  color: inherit;
+  font-family: var(--shaft-font-led);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button:focus-visible,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-skin-toggle:focus-visible {
+  outline: 1px solid var(--shaft-amber);
+  outline-offset: 2px;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-icon {
+  border-color: var(--shaft-line);
+  background: #0b0c0e;
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-icon i {
+  background: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button.active .split-mode-icon {
+  border-color: var(--shaft-amber);
+  background: #120e05;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button.active .split-mode-icon i {
+  background: var(--shaft-amber-hot);
+  box-shadow: 0 0 4px rgba(255, 176, 0, 0.5);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button.active .split-mode-label strong,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button.active .split-mode-label em {
+  color: var(--shaft-amber-hot);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-skin-toggle {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--shaft-amber-hot);
+  border-color: rgba(255, 176, 0, 0.48);
+  background: #1a1508;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-skin-toggle:hover {
+  border-color: var(--shaft-amber);
+  color: #ffffff;
+  background: #271f0a;
+}
+
+/* 5. 钢板铆钉面板（TechPanel）与内部清单组件 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel:hover {
+  border-color: var(--shaft-600);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel::before {
+  content: "";
+  inset: 6px;
+  width: auto;
+  height: auto;
+  border: 0;
+  background:
+    radial-gradient(circle at 0 0, #4a4f56 0 2px, transparent 2.5px) top left / 8px 8px no-repeat,
+    radial-gradient(circle at 100% 0, #4a4f56 0 2px, transparent 2.5px) top right / 8px 8px no-repeat,
+    radial-gradient(circle at 0 100%, #4a4f56 0 2px, transparent 2.5px) bottom left / 8px 8px no-repeat,
+    radial-gradient(circle at 100% 100%, #4a4f56 0 2px, transparent 2.5px) bottom right / 8px 8px no-repeat;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel::after {
+  content: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel__header {
+  border-bottom: 1px solid var(--shaft-line-soft);
+  border-left: 3px solid var(--shaft-amber);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel__eyebrow {
+  color: var(--shaft-amber);
+  font-family: var(--shaft-font-led);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel__title {
+  color: var(--shaft-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-directory-summary,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-summary,
+.dashboard-screen-frame[data-screen-skin='shaft'] .work-order-radar div,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-tree__group,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-tree__unit-head,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-row,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-row {
+  border-color: var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-text-soft);
+  background: var(--shaft-900);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-directory-summary span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .alarm-summary,
+.dashboard-screen-frame[data-screen-skin='shaft'] .work-order-radar span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__meta span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__body span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__body em {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-directory-summary strong,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-summary strong,
+.dashboard-screen-frame[data-screen-skin='shaft'] .alarm-summary strong,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__head strong,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__body strong {
+  color: var(--shaft-text);
+  text-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-empty-state,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-empty-row {
+  border: 1px dashed var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-muted);
+  background: var(--shaft-900);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-empty-state strong {
+  color: var(--shaft-text);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-tree__chevron::before {
+  border-right-color: var(--shaft-amber);
+  border-bottom-color: var(--shaft-amber);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-tree__group:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-tree__unit-head:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-row:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-row:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-empty-row:hover {
+  border-color: var(--shaft-amber);
+  background: #1d1a12;
+  box-shadow: inset 3px 0 0 var(--shaft-amber);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-row.active {
+  border-color: var(--shaft-amber);
+  background: #1a1508;
+  box-shadow: inset 3px 0 0 var(--shaft-amber), 0 0 12px rgba(255, 176, 0, 0.16);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-row__signal {
+  border-color: var(--shaft-line-soft);
+  background: var(--shaft-700);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-row__signal::after,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-row::before {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__icon {
+  border: 1px solid var(--shaft-line);
+  border-radius: 9px;
+  color: var(--shaft-amber);
+  background: linear-gradient(180deg, rgba(48, 53, 59, 0.72), rgba(20, 22, 25, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__icon.is-blue {
+  border-color: rgba(159, 180, 199, 0.36);
+  color: var(--shaft-steel-blue);
+  background: linear-gradient(180deg, rgba(159, 180, 199, 0.14), rgba(20, 22, 25, 0.96));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__icon.is-green {
+  border-color: rgba(98, 214, 143, 0.34);
+  color: var(--shaft-green);
+  background: linear-gradient(180deg, rgba(98, 214, 143, 0.14), rgba(20, 22, 25, 0.96));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__icon.is-amber {
+  border-color: rgba(255, 176, 0, 0.38);
+  color: var(--shaft-amber);
+  background: linear-gradient(180deg, rgba(255, 176, 0, 0.14), rgba(20, 22, 25, 0.96));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__icon.is-red {
+  border-color: rgba(255, 75, 58, 0.4);
+  color: var(--shaft-red);
+  background: linear-gradient(180deg, rgba(255, 75, 58, 0.16), rgba(20, 22, 25, 0.96));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card:hover .analysis-card__icon {
+  border-color: var(--shaft-amber);
+  color: var(--shaft-amber-hot);
+  background: linear-gradient(180deg, rgba(255, 176, 0, 0.18), rgba(27, 30, 34, 0.98));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .analysis-card__head em {
+  color: var(--shaft-amber-hot);
+  background: var(--shaft-amber-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar::before {
+  border-color: var(--shaft-line-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__core {
+  border-color: var(--shaft-line);
+  background:
+    repeating-radial-gradient(circle, rgba(255, 176, 0, 0.16) 0 1px, transparent 1px 8px),
+    radial-gradient(circle, rgba(255, 176, 0, 0.24), transparent 64%);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__core::before {
+  border-color: rgba(255, 176, 0, 0.24);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__core::after {
+  border-color: var(--shaft-line);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-radar__core i,
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-row__signal i {
+  background: var(--shaft-amber);
+  box-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trigger-row__signal::before {
+  background: linear-gradient(180deg, transparent, var(--shaft-line), transparent);
+}
+
+/* 6. 搜索输入框 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-search .el-input__wrapper {
+  border: 0;
+  border-radius: 3px;
+  background: #0b0c0e;
+  box-shadow: inset 0 0 0 1px var(--shaft-line);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-search .el-input__wrapper.is-focus,
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-search .el-input__wrapper:hover {
+  box-shadow: inset 0 0 0 1px var(--shaft-amber);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-search .el-input__inner {
+  color: var(--shaft-text);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .device-search .el-input__inner::placeholder {
+  color: var(--shaft-muted);
+}
+
+/* 7. 左侧统计卡 → 电梯楼层信号牌 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  padding-left: 16px;
+  --fx-color: var(--shaft-amber);
+  --fx-opacity: 0.46;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--green {
+  --fx-color: var(--shaft-green);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--red {
+  --fx-color: var(--shaft-red);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile:hover {
+  border-color: var(--shaft-600);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.48);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile::before {
+  content: "";
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 4px;
+  height: 100%;
+  background-image: none;
+  background-color: var(--shaft-amber);
+  opacity: 1;
+  mix-blend-mode: normal;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--green::before {
+  background-color: var(--shaft-green);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--red::before {
+  background: var(--shaft-hazard-red);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile__label {
+  color: var(--shaft-text);
+  font-weight: 700;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile__hint {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile__value {
+  font-family: var(--shaft-font-led);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--shaft-amber-hot);
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--green .metric-tile__value {
+  color: var(--shaft-green);
+  text-shadow: 0 0 8px rgba(98, 214, 143, 0.55);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile--red .metric-tile__value {
+  color: var(--shaft-red);
+  text-shadow: 0 0 8px rgba(255, 75, 58, 0.55);
+}
+
+/* 8. 中央主监控区与电梯轿厢门标志性空态 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-toolbar {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-toolbar strong {
+  color: var(--shaft-amber);
+  font-family: var(--shaft-font-led);
+  letter-spacing: 0.08em;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-toolbar span {
+  color: var(--shaft-text-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .main-video {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  background: #060606;
+  box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.8);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .main-video::before {
+  inset: 0 0 auto 0;
+  z-index: 3;
+  height: 3px;
+  background: var(--shaft-hazard);
+  mix-blend-mode: normal;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .main-video::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  overflow: hidden;
+  background: #060606;
+  color: var(--shaft-text);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video__door {
+  display: block;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% - 42px);
+  z-index: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, #25292e 0%, #3a3f46 48%, #2e3238 78%, #1e2226 100%);
+  transition: transform 600ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video__door--left {
+  left: 0;
+  box-shadow:
+    inset 0 8px 16px rgba(0, 0, 0, 0.62),
+    inset -4px 0 0 #090a0b,
+    inset -5px 0 0 rgba(255, 176, 0, 0.34);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video__door--right {
+  right: 0;
+  box-shadow:
+    inset 0 8px 16px rgba(0, 0, 0, 0.62),
+    inset 4px 0 0 #090a0b,
+    inset 5px 0 0 rgba(255, 176, 0, 0.34);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video:hover .empty-video__door--left {
+  transform: translateX(-28%);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video:hover .empty-video__door--right {
+  transform: translateX(28%);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video .el-icon {
+  position: relative;
+  z-index: 1;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid var(--shaft-amber);
+  color: var(--shaft-amber-hot);
+  background: #120f07;
+  box-shadow:
+    0 0 0 6px rgba(10, 11, 13, 0.86),
+    0 0 0 7px var(--shaft-line),
+    var(--shaft-amber-glow);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video:hover .el-icon {
+  transform: scale(1.06);
+  box-shadow:
+    0 0 0 6px rgba(18, 15, 7, 0.9),
+    0 0 0 7px var(--shaft-amber),
+    0 0 20px rgba(255, 176, 0, 0.72);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video > span:not(.empty-video__door) {
+  position: relative;
+  z-index: 1;
+  padding: 4px 12px;
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: rgba(13, 14, 16, 0.84);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-caption {
+  color: var(--shaft-text-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-wall__tile {
+  border-color: var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: #0c0d0f;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-wall__tile.is-empty {
+  border-style: dashed;
+  border-color: var(--shaft-600);
+  color: var(--shaft-muted);
+  background: var(--shaft-900);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-wall__tile:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-wall__tile.active {
+  border-color: var(--shaft-amber);
+  box-shadow: inset 0 0 0 1px var(--shaft-amber), 0 0 12px rgba(255, 176, 0, 0.24);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-wall__blank {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-offline-panel {
+  border-color: var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-offline-panel::before {
+  content: "";
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--shaft-hazard);
+  opacity: 0.9;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .video-offline-panel.is-critical {
+  border-color: var(--shaft-red);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .offline-facts > span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .offline-block,
+.dashboard-screen-frame[data-screen-skin='shaft'] .offline-stream-grid > span {
+  border-color: var(--shaft-line-soft);
+  background: var(--shaft-900);
+  color: var(--shaft-text);
+}
+
+/* 9. 中央快捷指令条 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-muted);
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button::before {
+  content: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button:hover {
+  border-color: var(--shaft-amber);
+  color: var(--shaft-text);
+  box-shadow: inset 0 0 0 1px rgba(255, 176, 0, 0.25);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip strong {
+  font-family: var(--shaft-font-led);
+  color: var(--shaft-amber-hot);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shaft-amber-glow);
+}
+
+/* 10. 运行态势可视化卡片 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: linear-gradient(180deg, var(--shaft-800), var(--shaft-900));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+  --fx-color: var(--shaft-amber);
+  --fx-opacity: 0.46;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--loop,
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--flow {
+  --fx-color: var(--shaft-green);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card::before {
+  content: "";
+  inset: 0 0 auto 0;
+  height: 2px;
+  border: 0;
+  background: var(--shaft-amber);
+  opacity: 0.72;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--loop::before,
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--flow::before {
+  background: var(--shaft-green);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card::after {
+  content: none;
+  background-image: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card:hover {
+  border-color: var(--shaft-amber);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 176, 0, 0.18);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__scan {
+  display: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__head span {
+  color: var(--shaft-amber);
+  font-family: var(--shaft-font-led);
+  letter-spacing: 0.08em;
+  text-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__head span::before {
+  background: var(--shaft-amber);
+  box-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__head strong {
+  border-color: var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-amber-hot);
+  background: #0b0c0e;
+  font-family: var(--shaft-font-led);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__foot span {
+  border-color: var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-text-soft);
+  background: var(--shaft-900);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-mini-stats span,
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-axis span {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-mini-stats b {
+  color: var(--shaft-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline__base {
+  stroke: var(--shaft-line);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline__line {
+  stroke: var(--shaft-amber);
+  filter: drop-shadow(0 0 5px rgba(255, 176, 0, 0.55));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline__flow {
+  stroke: var(--shaft-amber-hot);
+  filter: drop-shadow(0 0 6px rgba(255, 201, 61, 0.78));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle {
+  fill: var(--shaft-amber-hot);
+  stroke: var(--shaft-amber);
+  filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.65));
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring {
+  border-color: var(--shaft-line);
+  background:
+    radial-gradient(circle, var(--shaft-900) 0 49%, transparent 51%),
+    conic-gradient(var(--shaft-amber) 0deg var(--arc), var(--shaft-700) var(--arc) 360deg);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring--cyan {
+  background:
+    radial-gradient(circle, var(--shaft-900) 0 49%, transparent 51%),
+    conic-gradient(var(--shaft-green) 0deg var(--arc), var(--shaft-700) var(--arc) 360deg);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring::before,
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring strong {
+  font-family: var(--shaft-font-led);
+  color: var(--shaft-amber-hot);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring--cyan strong {
+  color: var(--shaft-green);
+  text-shadow: 0 0 8px rgba(98, 214, 143, 0.5);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring span {
+  color: var(--shaft-muted);
+}
+
+/* 通道指示灯改为方形井道灯珠 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i {
+  width: 100%;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--shaft-700);
+  box-shadow: inset 0 0 0 1px var(--shaft-line);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i.is-green {
+  background: var(--shaft-green);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 6px rgba(98, 214, 143, 0.5);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i.is-amber {
+  background: var(--shaft-amber);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i.is-red {
+  background: var(--shaft-red);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 6px rgba(255, 75, 58, 0.55);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i.is-blue {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(159, 180, 199, 0.32) 0 2px, transparent 2.5px),
+    #131518;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.72), inset 0 0 0 1px var(--shaft-line-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .flow-bars i {
+  border-radius: 2px 2px 0 0;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .flow-bars i.is-created {
+  background: var(--shaft-steel-blue);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .flow-bars i.is-resolved {
+  background: var(--shaft-green);
+  box-shadow: 0 0 6px rgba(98, 214, 143, 0.35);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .flow-bars em {
+  color: var(--shaft-muted);
+  font-size: 9px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 11. 右侧告警流与工单态势 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row {
+  padding-left: 12px;
+  border: 1px solid var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: var(--shaft-900);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row.is-critical {
+  border-color: rgba(255, 75, 58, 0.48);
+  background: var(--shaft-red-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row.is-warning {
+  border-color: rgba(255, 176, 0, 0.45);
+  background: var(--shaft-amber-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row::before {
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 4px;
+  height: 100%;
+  background: var(--shaft-hazard-red);
+  opacity: 1;
+  mix-blend-mode: normal;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row.is-warning::before {
+  background: var(--shaft-amber);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row.is-normal::before {
+  background: var(--shaft-steel-blue);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row::after {
+  content: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row:hover {
+  border-color: var(--shaft-amber);
+  box-shadow: inset 0 0 0 1px rgba(255, 176, 0, 0.24);
+  transform: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__art {
+  border-color: var(--shaft-line);
+  border-radius: 3px;
+  background: #140d0c;
+  background-image: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__icon {
+  border-radius: 3px;
+  color: #111111;
+  background: var(--shaft-red);
+  text-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row.is-warning .screen-alarm-row__icon {
+  background: var(--shaft-amber);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row strong {
+  color: var(--shaft-text);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__meta small,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__foot em {
+  color: var(--shaft-muted);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__meta b {
+  border-color: var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: var(--shaft-700);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__foot i {
+  color: var(--shaft-amber-hot);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__signal {
+  border-color: var(--shaft-line-soft);
+  border-radius: 2px;
+  background: var(--shaft-700);
+  background-image: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-alarm-row__signal::after {
+  content: none;
+  animation: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .work-order-radar strong {
+  font-family: var(--shaft-font-led);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--shaft-amber-hot);
+  text-shadow: var(--shaft-amber-glow);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trend-bars button {
+  padding: 6px 2px 4px;
+  border: 1px solid var(--shaft-line-soft);
+  border-radius: 3px;
+  color: var(--shaft-muted);
+  background: #141619;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trend-bars button:hover {
+  border-color: var(--shaft-amber);
+  color: var(--shaft-text);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .trend-bars i {
+  min-height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, var(--shaft-amber-hot), var(--shaft-amber));
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 0 8px rgba(255, 176, 0, 0.35);
+  animation: none;
+}
+
+/* 12. 皮肤内 StatusPill 与滚动条 */
+.dashboard-screen-frame[data-screen-skin='shaft'] .status-pill {
+  border: 1px solid var(--shaft-line);
+  border-radius: 3px;
+  color: var(--shaft-text);
+  background: var(--shaft-800);
+  box-shadow: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .status-pill::after {
+  content: none;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .status-pill--green {
+  border-color: rgba(98, 214, 143, 0.42);
+  color: var(--shaft-green);
+  background: var(--shaft-green-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .status-pill--amber {
+  border-color: rgba(255, 176, 0, 0.45);
+  color: var(--shaft-amber-hot);
+  background: var(--shaft-amber-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .status-pill--red {
+  border-color: rgba(255, 75, 58, 0.48);
+  color: #ffc5bf;
+  background: var(--shaft-red-soft);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] ::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--shaft-600);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] ::-webkit-scrollbar-thumb:hover {
+  background: var(--shaft-amber);
+}
+
+/* 13. 窄屏响应：修正顶部安全警示条随单列折叠贴底 */
+@media (max-width: 960px) {
+  .dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__top::before {
+    top: -10px;
+    bottom: -4px;
+    height: auto;
+    opacity: 1;
+  }
+
+  .dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__top::after {
+    left: -10px;
+    right: -10px;
+    top: auto;
+    bottom: -4px;
+  }
+}
+
+/* 14. 减少动画无障碍 */
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-screen-frame[data-screen-skin='shaft']::after,
+  .dashboard-screen-frame[data-screen-skin='shaft'] * {
+    animation: none !important;
+  }
+
+  .dashboard-screen-frame[data-screen-skin='shaft'] .empty-video__door {
+    transition: none;
+  }
+}

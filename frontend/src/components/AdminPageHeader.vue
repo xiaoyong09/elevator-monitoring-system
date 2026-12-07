@@ -1,29 +1,7 @@
 <template>
   <div class="admin-page-header">
     <div class="admin-page-header__main">
-      <nav v-if="breadcrumbs && breadcrumbs.length" class="admin-page-header__breadcrumb" aria-label="面包屑导航">
-        <template v-for="(crumb, index) in breadcrumbs" :key="index">
-          <button
-            v-if="crumb.path && index < breadcrumbs.length - 1"
-            type="button"
-            class="admin-page-header__crumb admin-page-header__crumb--link"
-            @click="navigateTo(crumb.path)"
-          >
-            {{ crumb.label }}
-          </button>
-          <span v-else class="admin-page-header__crumb admin-page-header__crumb--current">
-            {{ crumb.label }}
-          </span>
-          <span
-            v-if="index < breadcrumbs.length - 1"
-            class="admin-page-header__crumb-sep"
-            aria-hidden="true"
-          >/</span>
-        </template>
-      </nav>
-      <p v-if="eyebrow" class="admin-page-header__eyebrow">{{ eyebrow }}</p>
       <h1>{{ title }}</h1>
-      <p v-if="subtitle" class="admin-page-header__subtitle">{{ subtitle }}</p>
     </div>
     <div v-if="$slots.actions" class="admin-page-header__actions">
       <slot name="actions" />
@@ -65,10 +43,10 @@ function navigateTo(path) {
 <style scoped>
 .admin-page-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4, 16px);
-  padding: 0 0 var(--space-4, 16px);
+  padding: 0 0 var(--space-3, 12px);
   border-bottom: 1px solid var(--admin-line-soft, #eaedf2);
   background: transparent;
 }
@@ -118,25 +96,21 @@ function navigateTo(path) {
 }
 
 .admin-page-header__eyebrow {
-  color: var(--admin-accent, #0a8b9c);
+  color: var(--admin-accent, #ffb000);
+  font-family: var(--admin-font-led, monospace);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .admin-page-header h1 {
-  color: var(--admin-text, #1a2332);
-  font-size: 20px;
-  font-weight: 700;
+  color: var(--admin-text, #edf5fb);
+  font-family: var(--admin-font-sans, inherit);
+  font-size: 21px;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-
-.admin-page-header__subtitle {
-  color: var(--admin-muted, #6d8090);
-  font-size: 12px;
-  line-height: 1.4;
+  letter-spacing: -0.015em;
 }
 
 .admin-page-header__actions {

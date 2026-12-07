@@ -171,12 +171,20 @@ def is_directory_writable(path: Path) -> bool:
         return False
 
 
-def _fallback_runtime_root() -> Path:
+def resolve_persistent_data_root(app_name: str = APP_NAME) -> Path:
+    env_dir = str(os.environ.get("ELEVATOR_MONITOR_DATA_DIR") or "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+
     local_appdata = os.environ.get("LOCALAPPDATA")
     if local_appdata:
-        return Path(local_appdata) / APP_NAME
+        return (Path(local_appdata) / app_name).resolve()
 
-    return Path.home() / f".{APP_NAME}"
+    return (Path.home() / f".{app_name}").resolve()
+
+
+def _fallback_runtime_root() -> Path:
+    return resolve_persistent_data_root(APP_NAME)
 
 
 def choose_runtime_root(
@@ -185,6 +193,9 @@ def choose_runtime_root(
     *,
     prefer_user_data: bool = False,
 ) -> Path:
+    if str(os.environ.get("ELEVATOR_MONITOR_DATA_DIR") or "").strip():
+        return resolve_persistent_data_root(APP_NAME)
+
     if prefer_user_data:
         return _fallback_runtime_root()
 
@@ -193,6 +204,13 @@ def choose_runtime_root(
         return app_dir
 
     return _fallback_runtime_root()
+
+
+def resolve_active_frontend_dist(resource_root: Path, runtime_root: Path) -> Path:
+    override_dist = runtime_root / "hot_updates" / "frontend" / "active"
+    if (override_dist / "index.html").is_file():
+        return override_dist
+    return resource_root / "frontend" / "dist"
 
 
 def ensure_runtime_directories(runtime_root: Path) -> dict[str, Path]:

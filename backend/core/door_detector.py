@@ -34,6 +34,8 @@ class DoorDetection:
     edge_ratio: float = 0.0
     evidence_valid: bool = True
     reason: str = ""
+    template_similarity: Optional[float] = None
+    occlusion_held: bool = False
 
     @property
     def is_open(self) -> bool:
@@ -111,6 +113,8 @@ class DoorDetector:
         is_open: bool,
         variance: float,
         edge_ratio: float = 0.0,
+        template_similarity: Optional[float] = None,
+        occlusion_held: bool = False,
     ) -> DoorDetection:
         """Confirm raw evidence and surface a pending state transition."""
         if is_open:
@@ -139,6 +143,8 @@ class DoorDetector:
             variance=float(variance),
             edge_ratio=float(edge_ratio),
             evidence_valid=True,
+            template_similarity=template_similarity,
+            occlusion_held=occlusion_held,
         )
         return self._last_detection
 
@@ -184,23 +190,119 @@ class DoorDetector:
 
 
 class AdaptiveDoorDetector(DoorDetector):
-    """Variance detector with optional runtime calibration and edge evidence."""
+    """Variance + optional closed-door NCC template + bounded occlusion anti-flicker."""
 
-    def __init__(self, runtime_adaptive_threshold: bool = False, **kwargs):
+    def __init__(
+        self,
+        runtime_adaptive_threshold: bool = False,
+        closed_ncc_threshold: float = 0.85,
+        open_ncc_threshold: float = 0.62,
+        max_occlusion_hold_seconds: float = 4.0,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self._variance_history: list[float] = []
         self._history_size = 30
         self._baseline_variance = 0.0
         self._is_calibrated = False
         self.runtime_adaptive_threshold = bool(runtime_adaptive_threshold)
+        self.closed_ncc_threshold = float(closed_ncc_threshold)
+        self.open_ncc_threshold = float(open_ncc_threshold)
+        self.max_occlusion_hold_seconds = max(0.0, float(max_occlusion_hold_seconds))
+        self._closed_reference: Optional[np.ndarray] = None
+        self._closed_reference_signature: Optional[tuple[int, int, int, int]] = None
+        self._last_template_similarity: Optional[float] = None
+        self._occlusion_hold_elapsed: float = 0.0
+        self._last_occlusion_held: bool = False
+
+    def set_roi(self, roi: DoorROI):
+        new_sig = (int(roi.x), int(roi.y), int(roi.width), int(roi.height))
+        if self._closed_reference_signature != new_sig:
+            self.clear_closed_reference()
+        super().set_roi(roi)
+
+    def reset(self):
+        super().reset()
+        self._last_template_similarity = None
+        self._occlusion_hold_elapsed = 0.0
+        self._last_occlusion_held = False
+
+    def clear_closed_reference(self):
+        self._closed_reference = None
+        self._closed_reference_signature = None
+        self._last_template_similarity = None
+
+    def set_closed_reference(self, frame_or_gray: np.ndarray) -> bool:
+        if frame_or_gray is None or frame_or_gray.size == 0:
+            return False
+        if frame_or_gray.ndim == 2:
+            patch = cv2.resize(frame_or_gray, (64, 64), interpolation=cv2.INTER_AREA)
+        else:
+            gray = self._extract_gray(frame_or_gray)
+            if gray is None:
+                return False
+            patch = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA)
+        self._closed_reference = patch.astype(np.uint8)
+        self._closed_reference_signature = (
+            int(self.roi.x), int(self.roi.y), int(self.roi.width), int(self.roi.height),
+        )
+        return True
+
+    def capture_closed_reference(self, frames: list[np.ndarray]) -> dict:
+        patches = []
+        for frame in frames or []:
+            gray = self._extract_gray(frame)
+            if gray is not None:
+                patches.append(cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA))
+        if len(patches) < 3:
+            return {"verified": False, "reason": "insufficient_valid_frames", "sample_count": len(patches)}
+        reference = np.median(patches, axis=0).astype(np.uint8)
+        max_change = max(float(np.mean(cv2.absdiff(p, reference) >= 24)) for p in patches)
+        if max_change >= 0.08:
+            return {"verified": False, "reason": "closed_door_frames_unstable", "sample_count": len(patches)}
+        self._closed_reference = reference
+        self._closed_reference_signature = (
+            int(self.roi.x), int(self.roi.y), int(self.roi.width), int(self.roi.height),
+        )
+        return {"verified": True, "sample_count": len(patches), "signature": list(self._closed_reference_signature)}
+
+    def _compute_template_ncc(self, gray: np.ndarray) -> Optional[float]:
+        if self._closed_reference is None:
+            return None
+        patch = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32)
+        ref = self._closed_reference.astype(np.float32)
+        std_p = float(np.std(patch))
+        std_r = float(np.std(ref))
+        if std_p < 2.0 and std_r < 2.0:
+            mean_diff = abs(float(np.mean(patch)) - float(np.mean(ref)))
+            return round(max(0.0, min(1.0, 1.0 - mean_diff / 255.0)), 4)
+        if std_p < 2.0 or std_r < 2.0:
+            mean_diff = abs(float(np.mean(patch)) - float(np.mean(ref)))
+            std_diff = abs(std_p - std_r)
+            return round(max(0.0, 1.0 - (mean_diff + std_diff) / 80.0) * 0.5, 4)
+        p_zero = patch - float(np.mean(patch))
+        r_zero = ref - float(np.mean(ref))
+        denom = float(np.sqrt(np.sum(p_zero * p_zero) * np.sum(r_zero * r_zero)))
+        if denom < 1e-6:
+            return 0.0
+        ncc = float(np.sum(p_zero * r_zero) / denom)
+        return round(max(-1.0, min(1.0, ncc)), 4)
 
     def detect(self, frame: np.ndarray, calibrate: bool = False) -> Tuple[bool, float]:
         detection = self.detect_state(frame, calibrate=calibrate)
         return detection.is_open, detection.variance
 
-    def detect_state(self, frame: np.ndarray, calibrate: bool = False) -> DoorDetection:
+    def detect_state(
+        self,
+        frame: np.ndarray,
+        calibrate: bool = False,
+        person_occluding_door: bool = False,
+        delta_seconds: float = 1.0,
+    ) -> DoorDetection:
         gray = self._extract_gray(frame)
         if gray is None:
+            self._last_occlusion_held = False
+            self._occlusion_hold_elapsed = 0.0
             return self._invalid_detection("frame_empty_or_door_roi_invalid")
 
         variance = float(np.var(gray))
@@ -216,12 +318,63 @@ class AdaptiveDoorDetector(DoorDetector):
 
         edges = cv2.Canny(gray, 50, 150)
         edge_ratio = float(np.sum(edges > 0) / edges.size)
-        is_open = self._is_variance_open(variance) or edge_ratio > 0.3
+        ncc = self._compute_template_ncc(gray)
+        self._last_template_similarity = ncc
+
+        variance_open = self._is_variance_open(variance) or edge_ratio > 0.3
+        if ncc is not None:
+            if ncc >= self.closed_ncc_threshold:
+                raw_open = False
+            elif ncc < self.open_ncc_threshold:
+                raw_open = True
+            else:
+                raw_open = variance_open
+        else:
+            raw_open = variance_open
+
+        if (
+            self._is_closed
+            and person_occluding_door
+            and raw_open
+            and self._occlusion_hold_elapsed < self.max_occlusion_hold_seconds
+        ):
+            self._occlusion_hold_elapsed += max(0.0, float(delta_seconds or 0.0))
+            self._last_occlusion_held = True
+            self._last_detection = DoorDetection(
+                state=DoorState.CLOSED,
+                variance=float(variance),
+                edge_ratio=float(edge_ratio),
+                evidence_valid=True,
+                reason="person_occluding_closed_door_held",
+                template_similarity=ncc,
+                occlusion_held=True,
+            )
+            return self._last_detection
+
+        if not raw_open or not person_occluding_door or not self._is_closed:
+            self._occlusion_hold_elapsed = 0.0
+        self._last_occlusion_held = False
+
         return self._apply_observation(
-            is_open=is_open,
+            is_open=raw_open,
             variance=variance,
             edge_ratio=edge_ratio,
+            template_similarity=ncc,
+            occlusion_held=False,
         )
+
+    def get_status(self) -> dict:
+        status = super().get_status()
+        status.update(
+            {
+                "closed_reference_configured": self._closed_reference is not None,
+                "template_similarity": self._last_template_similarity,
+                "occlusion_held": self._last_occlusion_held,
+                "occlusion_hold_elapsed": round(self._occlusion_hold_elapsed, 3),
+                "max_occlusion_hold_seconds": self.max_occlusion_hold_seconds,
+            }
+        )
+        return status
 
     def get_calibration_status(self) -> dict:
         return {
@@ -229,4 +382,7 @@ class AdaptiveDoorDetector(DoorDetector):
             "baseline_variance": self._baseline_variance,
             "current_threshold": self.variance_threshold,
             "variance_history_size": len(self._variance_history),
+            "closed_reference_configured": self._closed_reference is not None,
+            "closed_ncc_threshold": self.closed_ncc_threshold,
+            "open_ncc_threshold": self.open_ncc_threshold,
         }

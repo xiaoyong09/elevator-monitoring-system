@@ -95,7 +95,11 @@ def main() -> int:
     parser.add_argument('--service-worker', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     resources = launcher.get_resource_root()
-    runtime = (args.runtime_dir or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / APP_NAME).resolve()
+    env_data_dir = str(os.environ.get("ELEVATOR_MONITOR_DATA_DIR") or "").strip()
+    runtime = (
+        args.runtime_dir
+        or (Path(env_data_dir).expanduser() if env_data_dir else Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / APP_NAME)
+    ).resolve()
     if args.office_self_check:
         from scripts.office_self_check import run
         result = run(resources, runtime)

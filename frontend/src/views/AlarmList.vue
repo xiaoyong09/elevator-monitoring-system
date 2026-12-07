@@ -1,10 +1,6 @@
 <template>
   <div class="alarm-list">
-    <AdminPageHeader
-      title="报警中心"
-      eyebrow="告警中心"
-      :breadcrumbs="[{ label: '监控态势' }, { label: '告警记录' }]"
-    >
+    <AdminPageHeader title="告警记录">
       <template #actions>
         <el-button type="primary" @click="refreshData">
           <el-icon><Refresh /></el-icon>
@@ -13,66 +9,22 @@
       </template>
     </AdminPageHeader>
 
-    <section class="alarm-command-board">
-      <div class="alarm-command-board__summary">
-        <div class="alarm-command-hero">
-          <div class="alarm-command-copy">
-            <span>告警处理</span>
-            <strong>{{ alarmCommandSummary.title }}</strong>
-            <p>{{ alarmCommandSummary.description }}</p>
-          </div>
-        </div>
-        <div class="alarm-command-metrics">
-          <div
-            v-for="item in alarmCommandMetrics"
-            :key="item.label"
-            class="alarm-command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <img v-if="item.icon" class="metric-inline-icon" :src="item.icon" alt="" loading="lazy" />
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
+    <AdminStatStrip :items="alarmStatItems" />
 
-      <div class="alarm-command-board__queue">
-        <div class="alarm-board-title-row">
-          <span>优先告警</span>
-          <strong>{{ alarmPriorityQueue.length }} 条</strong>
-        </div>
-        <div v-if="alarmPriorityQueue.length" class="alarm-priority-list">
-          <button
-            v-for="item in alarmPriorityQueue"
-            :key="item.id"
-            type="button"
-            class="alarm-priority-item"
-            :class="`is-${getAlarmRiskTone(item)}`"
-            @click="showDetail(item)"
-          >
-            <span>{{ getDisplayElevatorName(item) }}</span>
-            <strong>{{ getAlarmRiskLabel(item) }}</strong>
-          </button>
-        </div>
-        <div v-else class="alarm-priority-empty">暂无优先项</div>
-      </div>
-
-      <div class="alarm-command-board__radar">
-        <div class="alarm-board-title-row">
-          <span>类型雷达</span>
-          <strong>{{ trendReport.summary.total }} 次</strong>
-        </div>
-        <div class="alarm-type-radar">
-          <div
-            v-for="item in alarmTypeRadarItems"
-            :key="item.label"
-            class="alarm-type-radar__item"
-          >
-            <span>{{ item.label }}</span>
-            <em><i :style="{ width: `${item.percent}%` }"></i></em>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
+    <section v-if="alarmPriorityQueue.length" class="admin-attention-strip" aria-label="优先告警">
+      <span class="admin-attention-strip__label is-danger">优先告警（{{ alarmPriorityQueue.length }} 条）：</span>
+      <div class="admin-attention-strip__list">
+        <button
+          v-for="item in alarmPriorityQueue"
+          :key="item.id"
+          type="button"
+          class="admin-attention-strip__item"
+          :class="`is-${getAlarmRiskTone(item)}`"
+          @click="showDetail(item)"
+        >
+          <span>{{ getDisplayElevatorName(item) }}</span>
+          <strong>{{ getAlarmRiskLabel(item) }}</strong>
+        </button>
       </div>
     </section>
 
@@ -165,7 +117,6 @@
       <div class="trend-section" v-loading="alarmStore.trendLoading">
         <div class="trend-summary-grid">
           <div v-for="card in trendSummaryCards" :key="card.label" class="trend-summary-card" :class="card.tone">
-            <img v-if="card.icon" class="trend-summary-icon" :src="card.icon" alt="" loading="lazy" />
             <div class="trend-summary-label">{{ card.label }}</div>
             <div class="trend-summary-value">{{ card.value }}</div>
           </div>
@@ -627,6 +578,7 @@ import {
 } from 'element-plus'
 
 import AdminPageHeader from '../components/AdminPageHeader.vue'
+import AdminStatStrip from '../components/AdminStatStrip.vue'
 import StatusPill from '../components/StatusPill.vue'
 import { useAlarmStore } from '../stores/alarm'
 import { useWorkOrderStore } from '../stores/workOrder'
@@ -846,6 +798,20 @@ const alarmCommandSummary = computed(() => {
   }
 })
 
+const alarmStatItems = computed(() => {
+  const totalCount = filteredAlarmRows.value.length
+  const pending = filteredAlarmRows.value.filter((item) => item.status === 'pending').length
+  const handling = filteredAlarmRows.value.filter((item) => item.status === 'handling').length
+  const closed = filteredAlarmRows.value.filter((item) => ['resolved', 'closed'].includes(item.status)).length
+
+  return [
+    { label: '告警总数', value: totalCount, hint: '当前筛选范围告警总量', tone: 'blue' },
+    { label: '待处理', value: pending, hint: pending > 0 ? '需立即响应' : '无积压', tone: pending > 0 ? 'red' : 'blue' },
+    { label: '处理中', value: handling, hint: handling > 0 ? '跟踪闭环' : '暂无', tone: handling > 0 ? 'amber' : 'blue' },
+    { label: '已闭环', value: closed, hint: totalCount > 0 ? `闭环率 ${Math.round((closed / totalCount) * 100)}%` : '暂无', tone: closed > 0 ? 'green' : 'blue' },
+  ]
+})
+
 const alarmCommandMetrics = computed(() => {
   const totalCount = filteredAlarmRows.value.length
   const pending = filteredAlarmRows.value.filter((item) => item.status === 'pending').length
@@ -883,7 +849,7 @@ const alarmPriorityQueue = computed(() => (
   [...filteredAlarmRows.value]
     .filter((item) => (
       ['pending', 'handling'].includes(item.status)
-      || ['trap', 'door_cycle'].includes(item.alarm_type)
+      || ['trap', 'ebike', 'door_cycle'].includes(item.alarm_type)
       || getEvidenceStatus(item).reason
     ))
     .sort((left, right) => getAlarmRiskScore(right) - getAlarmRiskScore(left))
@@ -913,6 +879,7 @@ function getTypeText(type) {
     trap: '困人报警',
     door_block: '挡门报警',
     door_cycle: '反复开关门',
+    ebike: '电动车入梯',
     offline: '设备离线',
     other: '其他',
   }
@@ -962,6 +929,7 @@ function getAlarmTypeTone(type) {
     trap: 'red',
     door_block: 'amber',
     door_cycle: 'red',
+    ebike: 'red',
     offline: 'amber',
     other: 'blue',
   }
@@ -990,6 +958,9 @@ function getAlarmRiskScore(alarm = {}) {
   if (alarm.alarm_type === 'trap') {
     score += 50
   }
+  if (alarm.alarm_type === 'ebike') {
+    score += 40
+  }
   if (alarm.alarm_type === 'door_cycle') {
     score += 34
   }
@@ -1008,7 +979,7 @@ function getAlarmRiskScore(alarm = {}) {
 }
 
 function getAlarmRiskTone(alarm = {}) {
-  if (alarm.status === 'pending' || alarm.alarm_type === 'trap' || getEvidenceStatus(alarm).reason) {
+  if (alarm.status === 'pending' || alarm.alarm_type === 'trap' || alarm.alarm_type === 'ebike' || getEvidenceStatus(alarm).reason) {
     return 'red'
   }
   if (alarm.status === 'handling' || alarm.alarm_type === 'door_cycle') {
@@ -1448,10 +1419,10 @@ watch(trendDays, () => {
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe7f2;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .alarm-command-board__summary::before,
@@ -1462,7 +1433,7 @@ watch(trendDays, () => {
   left: 0;
   width: 2px;
   height: 100%;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -1491,7 +1462,7 @@ watch(trendDays, () => {
 .alarm-command-metric span,
 .alarm-type-radar__item span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1499,7 +1470,7 @@ watch(trendDays, () => {
 .alarm-command-copy strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
   white-space: nowrap;
@@ -1510,7 +1481,7 @@ watch(trendDays, () => {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -1536,9 +1507,9 @@ watch(trendDays, () => {
   height: auto !important;
   overflow: hidden;
   padding: 7px 28px 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .alarm-command-metric::after {
@@ -1548,21 +1519,21 @@ watch(trendDays, () => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
 
 .alarm-command-metric.is-green::after {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .alarm-command-metric.is-amber::after {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .alarm-command-metric.is-red::after {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .metric-inline-icon {
@@ -1571,7 +1542,7 @@ watch(trendDays, () => {
 
 .alarm-command-metric strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -1584,7 +1555,7 @@ watch(trendDays, () => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1606,7 +1577,7 @@ watch(trendDays, () => {
 }
 
 .alarm-board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -1624,17 +1595,17 @@ watch(trendDays, () => {
   width: 100%;
   min-height: 32px;
   padding: 6px 9px;
-  border: 1px solid #dfe7f2;
-  border-radius: 5px;
-  color: #10233f;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease;
 }
 
 .alarm-priority-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .alarm-priority-item span,
@@ -1651,23 +1622,23 @@ watch(trendDays, () => {
 
 .alarm-priority-item strong {
   flex: 0 0 auto;
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
 }
 
 .alarm-priority-item.is-red strong {
-  color: #e34d59;
+  color: var(--admin-red);
 }
 
 .alarm-priority-item.is-amber strong {
-  color: #ef9b25;
+  color: var(--admin-amber);
 }
 
 .alarm-priority-empty {
   display: grid;
   min-height: 54px;
   place-items: center;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 13px;
   text-align: center;
 }
@@ -1679,9 +1650,9 @@ watch(trendDays, () => {
   gap: 9px;
   min-width: 0;
   padding: 6px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .alarm-type-radar__item em {
@@ -1689,19 +1660,19 @@ watch(trendDays, () => {
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: color-mix(in srgb, var(--admin-muted) 18%, transparent);
 }
 
 .alarm-type-radar__item i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f7df6;
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
 .alarm-type-radar__item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -1717,7 +1688,7 @@ watch(trendDays, () => {
 .card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1736,13 +1707,13 @@ watch(trendDays, () => {
   flex-wrap: wrap;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #e2eaf4;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .date-filter-label {
-  color: #606266;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1766,27 +1737,24 @@ watch(trendDays, () => {
 
 .trend-summary-card {
   position: relative;
-  border: 1px solid #e2eaf4;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
   padding: 10px 12px;
   overflow: hidden;
-  background: #ffffff;
-}
-
-.trend-summary-icon {
-  display: none;
+  background: var(--admin-surface-raised);
 }
 
 .trend-summary-label {
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .trend-summary-value {
   margin-top: 5px;
-  color: #303133;
+  color: var(--admin-text);
   font-size: 22px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .trend-summary-hint {
@@ -1794,19 +1762,19 @@ watch(trendDays, () => {
 }
 
 .trend-summary-card.tone-danger {
-  border-color: #f1d4d4;
+  border-color: color-mix(in srgb, var(--admin-red) 42%, var(--admin-line));
 }
 
 .trend-summary-card.tone-warning {
-  border-color: #ead8a6;
+  border-color: color-mix(in srgb, var(--admin-amber) 42%, var(--admin-line));
 }
 
 .trend-summary-card.tone-success {
-  border-color: #c7e8d7;
+  border-color: color-mix(in srgb, var(--admin-green) 42%, var(--admin-line));
 }
 
 .trend-summary-card.tone-neutral {
-  border-color: #dfe7f2;
+  border-color: var(--admin-line);
 }
 
 .trend-report-grid {
@@ -1821,10 +1789,10 @@ watch(trendDays, () => {
 }
 
 .trend-panel {
-  border: 1px solid #e2eaf4;
-  border-radius: 7px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
   padding: 14px;
-  background: #fff;
+  background: var(--admin-surface-raised);
 }
 
 .trend-empty-insight {
@@ -1835,9 +1803,9 @@ watch(trendDays, () => {
   min-height: 38px;
   padding: 8px 12px;
   overflow: hidden;
-  border: 1px dashed #d4dfec;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px dashed var(--admin-line-strong);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface);
 }
 
 .trend-empty-insight::before {
@@ -1849,7 +1817,7 @@ watch(trendDays, () => {
 }
 
 .trend-empty-insight__copy strong {
-  color: #53617d;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1863,14 +1831,14 @@ watch(trendDays, () => {
 }
 
 .panel-title {
-  color: #303133;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 600;
 }
 
 .panel-subtitle {
   margin-top: 4px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1888,8 +1856,9 @@ watch(trendDays, () => {
 
 .trend-date,
 .trend-total {
-  color: #606266;
+  color: var(--admin-text-soft);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .trend-total {
@@ -1900,7 +1869,7 @@ watch(trendDays, () => {
   position: relative;
   height: 10px;
   border-radius: 999px;
-  background: #edf2f7;
+  background: color-mix(in srgb, var(--admin-muted) 18%, transparent);
   overflow: hidden;
 }
 
@@ -1908,14 +1877,14 @@ watch(trendDays, () => {
   height: 100%;
   min-width: 0;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-accent);
 }
 
 .trend-meta {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1929,7 +1898,7 @@ watch(trendDays, () => {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  color: #303133;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -1939,9 +1908,9 @@ watch(trendDays, () => {
 }
 
 .alarm-table-card {
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .alarm-table-card :deep(.el-card__header) {
@@ -1953,7 +1922,7 @@ watch(trendDays, () => {
 }
 
 .alarm-table :deep(.el-table__row:hover) {
-  box-shadow: inset 2px 0 0 #2f7df6;
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 .alarm-table :deep(td.el-table__cell) {
@@ -1972,20 +1941,20 @@ watch(trendDays, () => {
   width: 10px;
   height: 38px;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
 }
 
 .alarm-identity__mark.is-green {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .alarm-identity__mark.is-amber {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .alarm-identity__mark.is-red {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .alarm-identity strong,
@@ -2005,7 +1974,7 @@ watch(trendDays, () => {
 .alarm-location-cell strong,
 .alarm-time-cell strong {
   display: block;
-  color: #16233f;
+  color: var(--admin-text);
   font-weight: 800;
 }
 
@@ -2015,7 +1984,7 @@ watch(trendDays, () => {
 .alarm-evidence-cell small {
   display: block;
   margin-top: 4px;
-  color: #7587a1;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2071,12 +2040,12 @@ watch(trendDays, () => {
 }
 
 .alarm-voice-delivery-label {
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .alarm-voice-delivery-detail {
-  color: #606266;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -2084,15 +2053,15 @@ watch(trendDays, () => {
 .alarm-evidence-image {
   max-width: 100%;
   max-height: 260px;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
 }
 
 .alarm-evidence-video {
   width: min(100%, 560px);
   max-height: 320px;
-  border: 1px solid #dcdfe6;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
 }
 
 .alarm-evidence-actions {
@@ -2102,12 +2071,12 @@ watch(trendDays, () => {
 }
 
 .alarm-evidence-failure {
-  color: #f56c6c;
+  color: var(--admin-red);
 }
 
 .work-order-inline {
   margin: 0 10px;
-  color: #606266;
+  color: var(--admin-text-soft);
 }
 
 .work-order-tag {

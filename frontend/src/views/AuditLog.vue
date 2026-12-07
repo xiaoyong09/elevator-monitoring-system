@@ -1,10 +1,6 @@
 <template>
   <div class="audit-log">
-    <AdminPageHeader
-      :title="pageTitle"
-      eyebrow="操作留痕"
-      :breadcrumbs="[{ label: '系统管理' }, { label: '审计日志' }]"
-    >
+    <AdminPageHeader :title="pageTitle">
       <template #actions>
         <el-button type="primary" :loading="loading" @click="refreshLogs">
           {{ refreshLabel }}
@@ -13,71 +9,6 @@
     </AdminPageHeader>
 
     <AdminStatStrip :items="auditStatItems" />
-
-    <section class="audit-command-board">
-      <div class="audit-command-board__summary">
-        <div class="command-copy">
-          <span>操作留痕</span>
-          <strong>{{ auditCommandSummary.title }}</strong>
-          <p>{{ auditCommandSummary.description }}</p>
-        </div>
-        <div class="command-metrics">
-          <div
-            v-for="item in auditCommandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-            <small>{{ item.hint }}</small>
-          </div>
-        </div>
-      </div>
-
-      <div class="audit-command-board__flow">
-        <div class="board-title-row">
-          <span>业务流向</span>
-          <strong>{{ events.length }} 条</strong>
-        </div>
-        <div class="audit-flow-list">
-          <div
-            v-for="item in auditFlowItems"
-            :key="item.label"
-            class="audit-flow-item"
-            :class="`is-${item.tone}`"
-          >
-            <div>
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-            </div>
-            <em><i :style="{ width: `${item.percent}%` }"></i></em>
-          </div>
-        </div>
-      </div>
-
-      <div class="audit-command-board__recent">
-        <div class="board-title-row">
-          <span>最近留痕</span>
-          <strong>{{ auditRecentHighlights.length }} 项</strong>
-        </div>
-        <div v-if="auditRecentHighlights.length" class="audit-recent-list">
-          <button
-            v-for="item in auditRecentHighlights"
-            :key="item.key"
-            type="button"
-            class="audit-recent-item"
-            :class="`is-${item.tone}`"
-            @click="focusAuditResource(item.raw)"
-          >
-            <span>{{ item.actionLabel }}</span>
-            <strong>{{ item.resourceLabel }}</strong>
-            <small>{{ item.timeLabel }}</small>
-          </button>
-        </div>
-        <div v-else class="audit-recent-empty">暂无审计记录</div>
-      </div>
-    </section>
 
     <el-card class="audit-table-card">
       <template #header>
@@ -782,10 +713,10 @@ onUnmounted(() => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe7f2;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .audit-command-board__summary::before,
@@ -796,7 +727,7 @@ onUnmounted(() => {
   left: 0;
   width: 2px;
   height: 100%;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -826,14 +757,14 @@ onUnmounted(() => {
 .command-metric span,
 .audit-flow-item span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
 
 .command-copy strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
 }
@@ -843,7 +774,7 @@ onUnmounted(() => {
   max-width: 420px;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -869,9 +800,9 @@ onUnmounted(() => {
   height: auto !important;
   overflow: hidden;
   padding: 7px 28px 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric::after {
@@ -881,29 +812,29 @@ onUnmounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
 
 .command-metric.is-green::after,
 .audit-flow-item.is-green i {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .command-metric.is-amber::after,
 .audit-flow-item.is-amber i {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .command-metric.is-red::after,
 .audit-flow-item.is-red i {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .command-metric strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -916,7 +847,7 @@ onUnmounted(() => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -931,7 +862,7 @@ onUnmounted(() => {
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -948,9 +879,9 @@ onUnmounted(() => {
 .audit-flow-item {
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .audit-flow-item div {
@@ -962,7 +893,7 @@ onUnmounted(() => {
 }
 
 .audit-flow-item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -973,14 +904,14 @@ onUnmounted(() => {
   margin-top: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: color-mix(in srgb, var(--admin-muted) 18%, transparent);
 }
 
 .audit-flow-item i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f7df6;
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
@@ -991,26 +922,26 @@ onUnmounted(() => {
   width: 100%;
   min-height: 40px;
   padding: 6px 9px;
-  border: 1px solid #dfe7f2;
-  border-radius: 5px;
-  color: #10233f;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
   text-align: left;
-  background: #f8fafc;
+  background: var(--admin-surface-raised);
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease;
 }
 
 .audit-recent-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .audit-recent-item.is-amber {
-  border-color: rgba(247, 185, 85, 0.42);
+  border-color: color-mix(in srgb, var(--admin-amber) 42%, var(--admin-line));
 }
 
 .audit-recent-item.is-green {
-  border-color: rgba(20, 184, 166, 0.32);
+  border-color: color-mix(in srgb, var(--admin-green) 36%, var(--admin-line));
 }
 
 .audit-recent-item span,
@@ -1023,19 +954,19 @@ onUnmounted(() => {
 }
 
 .audit-recent-item span {
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
 
 .audit-recent-item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
 .audit-recent-item small {
   grid-column: 2;
-  color: #74839a;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1043,7 +974,7 @@ onUnmounted(() => {
   display: grid;
   min-height: 54px;
   place-items: center;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 13px;
   text-align: center;
 }
@@ -1056,14 +987,14 @@ onUnmounted(() => {
 }
 
 .card-title {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   font-weight: 700;
 }
 
 .card-subtitle {
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 
@@ -1072,9 +1003,9 @@ onUnmounted(() => {
 }
 
 .audit-table-card {
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .audit-table-card :deep(.el-card__header) {
@@ -1115,13 +1046,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   padding: 10px 12px;
-  border: 1px solid #e2eaf4;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .date-filter-label {
-  color: #10233f;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1147,13 +1078,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #dfe7f2;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .context-title {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1171,16 +1102,16 @@ onUnmounted(() => {
 
 .summary-line {
   margin-bottom: 12px;
-  color: #4f627d;
+  color: var(--admin-text-soft);
   font-size: 13px;
 }
 
 .grouped-section {
   margin-bottom: 16px;
   padding: 14px;
-  border: 1px solid #dfe7f2;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .grouped-section-header {
@@ -1188,14 +1119,14 @@ onUnmounted(() => {
 }
 
 .grouped-section-title {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 600;
 }
 
 .grouped-section-subtitle {
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 
@@ -1205,10 +1136,10 @@ onUnmounted(() => {
 }
 
 .work-order-group {
-  border: 1px solid #e2eaf4;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
   padding: 16px;
-  background: #fff;
+  background: var(--admin-surface);
   box-shadow: none;
 }
 
@@ -1224,7 +1155,7 @@ onUnmounted(() => {
 }
 
 .work-order-group-title {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -1234,7 +1165,7 @@ onUnmounted(() => {
   gap: 12px;
   flex-wrap: wrap;
   margin-top: 6px;
-  color: #647894;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 
@@ -1248,7 +1179,7 @@ onUnmounted(() => {
 
 .resource-cell,
 .detail-cell {
-  color: #24364d;
+  color: var(--admin-text-soft);
   line-height: 1.6;
   word-break: break-word;
 }
@@ -1258,7 +1189,7 @@ onUnmounted(() => {
 }
 
 .audit-table :deep(.el-table__row:hover) {
-  box-shadow: inset 2px 0 0 #2f7df6;
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 @media (min-width: 961px) and (max-width: 1360px) {

@@ -1,0 +1,362 @@
+/*
+ * Cross-Page Visual Polish Layer for Admin Console (.admin-main & Element Overlays)
+ * Theme-agnostic via --admin-* CSS variables (works seamlessly in Light & Dark modes).
+ * Zero impact on DashboardScreen skins ('classic' / 'shaft') or AdminDarkMotion animations.
+ */
+
+/* ---------- 1. Unified Card Headers & Settings Spacing ---------- */
+.admin-main .card-header,
+.admin-main .settings-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.admin-main .card-header > div:first-child > span,
+.admin-main .card-header > span:first-child,
+.admin-main .settings-card-header > div > span {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-text);
+  letter-spacing: -0.01em;
+}
+
+.admin-main .card-header small,
+.admin-main .settings-card-header small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--admin-muted);
+}
+
+.admin-main .header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-main .settings-card {
+  border-radius: var(--radius-md, 12px);
+}
+
+.admin-main .settings-card .el-card__header {
+  padding: 16px 24px;
+  background: transparent;
+}
+
+.admin-main .settings-card .el-card__body {
+  padding: 20px 24px;
+}
+
+/* ---------- 2. Settings Segmented Tabs, Forms & Release Blocker ---------- */
+.admin-main .settings-tabs .el-tabs__header {
+  margin-bottom: 18px;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.admin-main .settings-tabs .el-tabs__nav-wrap::after {
+  display: none;
+}
+
+.admin-main .settings-tabs .el-tabs__nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: 10px;
+  background: var(--admin-inset);
+}
+
+.admin-main .settings-tabs .el-tabs__item {
+  height: 32px;
+  padding: 0 14px !important;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.admin-main .settings-tabs .el-tabs__item:hover {
+  color: var(--admin-text);
+}
+
+.admin-main .settings-tabs .el-tabs__item.is-active {
+  border-color: var(--admin-line);
+  background: var(--admin-surface);
+  color: var(--admin-accent);
+  font-weight: 600;
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.admin-main .settings-tabs .el-tabs__active-bar {
+  display: none;
+}
+
+.admin-main .settings-tabs .el-form-item {
+  padding: 14px 0;
+  margin-bottom: 0;
+}
+
+.admin-main .settings-tabs .el-form-item__label {
+  font-weight: 500;
+  color: var(--admin-text-soft);
+}
+
+.admin-main .form-tip {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.admin-main .release-blocker-card {
+  padding: 18px 22px;
+  border-radius: var(--radius-md, 12px);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+.admin-main .release-blocker-item {
+  border-radius: 10px;
+}
+
+/* ---------- 3. Filter Bars, Date Pickers & Segmented Radio Groups ---------- */
+.admin-main :is(.quick-filter-bar, .date-filter-bar, .filter-bar, .filter-summary-bar, .filter-toolbar) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: 10px;
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .filter-bar .filter-item {
+  width: 170px;
+  max-width: 100%;
+}
+
+.admin-main .filter-bar .filter-query {
+  width: 240px;
+  flex: 0 1 280px;
+}
+
+.admin-main .el-radio-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: 9px;
+  background: var(--admin-inset);
+}
+
+.admin-main .el-radio-button__inner {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background: transparent;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none !important;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.admin-main .el-radio-button__inner:hover {
+  color: var(--admin-text);
+}
+
+.admin-main .el-radio-button.is-active .el-radio-button__inner {
+  border-color: var(--admin-line) !important;
+  background: var(--admin-surface);
+  color: var(--admin-accent);
+  font-weight: 600;
+  box-shadow: var(--admin-shadow-xs) !important;
+}
+
+.admin-main .quick-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-family: var(--admin-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--admin-muted) 14%, transparent);
+  color: var(--admin-text-soft);
+}
+
+.admin-main .el-radio-button.is-active .quick-filter-count {
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent);
+}
+
+/* ---------- 4. Attention Strips, Read-State Notices, Tags & Dialogs ---------- */
+.admin-main :is(.admin-attention-strip, .elevator-pending-strip) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.admin-main .read-state-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-surface-raised);
+}
+
+.admin-main .read-state-message.is-error {
+  border-color: color-mix(in srgb, var(--admin-red) 34%, transparent);
+  background: var(--admin-red-soft);
+}
+
+.admin-main .read-state-message.is-warning {
+  border-color: color-mix(in srgb, var(--admin-amber) 34%, transparent);
+  background: var(--admin-amber-soft);
+}
+
+.admin-main .el-tag {
+  border-radius: 6px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme] .el-dialog {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  box-shadow: var(--admin-shadow-lg);
+}
+
+html[data-theme] .el-dialog__header {
+  padding: 18px 24px 14px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--admin-line-soft);
+}
+
+html[data-theme] .el-dialog__body {
+  padding: 20px 24px;
+}
+
+html[data-theme] .el-dialog__footer {
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--admin-line-soft);
+}
+
+/* ---------- 5. Empty Table States & Onboarding Guide ---------- */
+.admin-main .el-table__empty-block {
+  min-height: 156px;
+  padding: 28px 20px;
+}
+
+.admin-main .el-table__empty-text {
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.admin-main .elevator-empty-guide {
+  max-width: 520px;
+  margin: 12px auto;
+  padding: 24px 28px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: 12px;
+  background: var(--admin-surface-raised);
+  text-align: left;
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.admin-main .elevator-empty-guide strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.admin-main .elevator-empty-guide p {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  color: var(--admin-muted);
+}
+
+.admin-main .elevator-empty-guide ol {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+/* ---------- 6. Elevator Detail, Config & Hot Update Panel ---------- */
+.admin-main .elevator-config .el-form :is(.el-input, .el-select) {
+  max-width: 420px;
+}
+
+.admin-main .elevator-detail .video-container {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-inset);
+}
+
+.admin-main .elevator-detail .video-placeholder {
+  padding: 36px 24px;
+}
+
+.admin-main .hot-update-panel .hu-card {
+  padding: 20px 24px;
+  border-radius: var(--radius-md, 12px);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+@media (max-width: 720px) {
+  .admin-main .settings-card .el-card__header,
+  .admin-main .settings-card .el-card__body,
+  .admin-main .hot-update-panel .hu-card {
+    padding: 16px;
+  }
+
+  .admin-main .filter-bar .filter-item,
+  .admin-main .filter-bar .filter-query {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}

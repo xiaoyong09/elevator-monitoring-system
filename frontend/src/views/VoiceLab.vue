@@ -1,9 +1,13 @@
 <template>
   <div class="voice-lab">
-    <AdminPageHeader title="语音联调" subtitle="使用办公室设备测试安抚、报警和吸烟提示，无需真实异常场景。" />
+    <AdminPageHeader
+      title="语音联调"
+      eyebrow="语音诊断"
+      :breadcrumbs="[{ label: '系统管理' }, { label: '语音联调' }]"
+    />
     <div class="lab-notice"><strong>模拟测试</strong> 不创建正式报警、工单或微信消息，不改真实监控状态。所有测试语音带有测试提示。</div>
     <section class="lab-panel">
-      <h2>1. 选择声音出口</h2>
+      <h2 class="lab-panel__title"><span class="lab-step">01</span>选择声音出口</h2>
       <div class="lab-fields">
         <label>办公室测试设备
           <select v-model="deviceId" :disabled="session?.active || busy">
@@ -34,7 +38,7 @@
 
     <p v-if="error" role="alert" class="lab-error">{{ error }}</p>
     <section v-if="session" class="lab-panel">
-      <h2>2. 模拟事件和播放</h2>
+      <h2 class="lab-panel__title"><span class="lab-step">02</span>模拟事件和播放</h2>
       <p><strong>{{ session.active ? '会话进行中' : '会话已结束' }}</strong> · {{ session.device_name }} · {{ session.target === 'camera_speaker' ? '摄像机喇叭' : '后端电脑扬声器' }} · 最长15分钟，离开页面会请求结束。</p>
       <p>先预生成常用语音以缩短首次播放等待。预生成不出声；模拟报警立即提交，不等待下一次提醒间隔。</p>
       <div class="lab-buttons">
@@ -51,11 +55,22 @@
     </section>
 
     <section v-if="session" class="lab-panel" aria-live="polite">
-      <h2>3. 耗时和实际听感</h2>
+      <h2 class="lab-panel__title"><span class="lab-step">03</span>耗时和实际听感</h2>
       <p>排队、音频准备、设备发送和总耗时分别记录。发送耗时可能包含设备播放保持时间，不等于首声延迟。首声延迟请用录像或秒表测量后填写。</p>
       <p v-if="!session.jobs.length">尚未提交语音任务。</p>
       <article v-for="job in [...session.jobs].reverse()" :key="job.id" class="lab-job">
-        <div class="lab-job-heading"><strong>{{ eventLabel(job.event) }}{{ job.prepare ? ' · 预生成' : '' }}</strong><span>{{ voiceJobStatus[job.status] || job.status }}</span></div>
+        <div class="lab-job-heading">
+          <strong>{{ eventLabel(job.event) }}{{ job.prepare ? ' · 预生成' : '' }}</strong>
+          <span
+            class="lab-job-status"
+            :class="{
+              'is-danger': job.status === 'failed' || job.audible_confirmed === false || job.playback_complete === false,
+              'is-success': job.status === 'played' || job.status === 'sent' || job.status === 'ready',
+            }"
+          >
+            {{ voiceJobStatus[job.status] || job.status }}
+          </span>
+        </div>
         <p>{{ job.text }}</p>
         <p>{{ voiceNetworkConclusion(job) }}</p>
         <p v-if="job.status_reason && !['queued','sent','played','ready'].includes(job.status)">协议结果原因：{{ voiceReasonLabel(job.status_reason) }}</p>
@@ -157,14 +172,278 @@ onBeforeUnmount(() => { disposed=true; clearTimeout(timer); if(session.value?.ac
 </script>
 
 <style scoped>
-.voice-lab{display:grid;gap:20px;max-width:1220px;margin:0 auto;padding:24px;color:var(--admin-text,#21334c)}
-.lab-panel{border:1px solid var(--el-border-color,#dce5ef);border-radius:10px;padding:24px;background:var(--el-bg-color,#fff);min-width:0}
-h2{font-size:19px;margin:0 0 16px}.lab-panel p{line-height:1.75;color:var(--admin-text-soft,#51627a)}
-.lab-notice{background:var(--el-fill-color-light,#eaf3ff);border-left:4px solid var(--el-color-primary,#2872d5);padding:16px;line-height:1.7}.lab-notice strong{margin-right:12px}
-.lab-fields,.lab-buttons{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:14px 0}
-label{display:grid;gap:8px;font-size:14px}select,input[type=number]{background:var(--el-bg-color,#fff);color:inherit;border:1px solid var(--el-border-color,#c5d3e2);border-radius:5px;padding:10px;max-width:100%;min-height:40px}
-select{min-width:260px}.lab-check{display:flex;align-items:center;gap:8px}.lab-error{color:var(--el-color-danger,#bc3636)!important}.lab-result{padding:10px;background:var(--el-fill-color-light,#f0f5fb)}
-.lab-job{border-top:1px solid var(--el-border-color,#dce5ef);padding:20px 0}.lab-job-heading{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.lab-job-heading span{color:var(--el-color-primary,#2268b4)}.lab-timings{display:flex;flex-wrap:wrap;gap:24px}.lab-timings dt{font-size:13px;color:var(--admin-text-soft,#62758e)}.lab-timings dd{margin:8px 0;font-weight:600}
-@media(max-width:700px){.voice-lab{padding:12px}.lab-panel{padding:16px}select{min-width:0;width:100%}.lab-fields>label{width:100%}.lab-buttons .el-button{margin-left:0}}
+.voice-lab {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--admin-text);
+  font-family: var(--admin-font-sans);
+}
+
+.lab-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--admin-accent) 26%, transparent);
+  border-radius: 10px;
+  background: var(--admin-accent-soft);
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.lab-notice strong {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--admin-surface);
+  border: 1px solid color-mix(in srgb, var(--admin-accent) 32%, transparent);
+  color: var(--admin-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lab-panel {
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md, 12px);
+  padding: 20px 24px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
+  min-width: 0;
+}
+
+.lab-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--admin-text);
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--admin-line-soft);
+}
+
+.lab-step {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--admin-accent) 28%, transparent);
+  font-family: var(--admin-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-panel p {
+  margin: 6px 0;
+  line-height: 1.6;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+}
+
+.lab-fields,
+.lab-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  align-items: flex-end;
+  margin: 14px 0;
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--admin-text-soft);
+}
+
+select,
+input[type="number"],
+input[type="text"] {
+  font: inherit;
+  height: 36px;
+  width: min(100%, 280px);
+  padding: 0 12px;
+  background-color: var(--admin-surface);
+  color: var(--admin-text);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base, 8px);
+  font-size: 13px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+html[data-theme='dark'] select,
+html[data-theme='dark'] input[type="number"],
+html[data-theme='dark'] input[type="text"] {
+  background-color: var(--admin-inset);
+}
+
+select {
+  min-width: 220px;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%2364748b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  appearance: none;
+  cursor: pointer;
+}
+
+select:focus,
+input[type="number"]:focus,
+input[type="text"]:focus {
+  border-color: var(--admin-accent);
+  box-shadow: var(--admin-shadow-glow);
+}
+
+select:disabled,
+input[type="number"]:disabled,
+input[type="text"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--admin-accent);
+  cursor: pointer;
+}
+
+.lab-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+
+.lab-error {
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--admin-red) 38%, transparent);
+  border-radius: var(--radius-base, 8px);
+  background: var(--admin-red-soft);
+  color: var(--admin-red) !important;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lab-result {
+  padding: 12px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base, 8px);
+  background: var(--admin-surface-raised);
+  color: var(--admin-text);
+}
+
+.lab-job {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-surface-raised);
+  display: grid;
+  gap: 10px;
+}
+
+.lab-job-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.lab-job-heading strong {
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lab-job-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--admin-blue) 32%, transparent);
+  border-radius: 999px;
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lab-job-status.is-success {
+  border-color: color-mix(in srgb, var(--admin-green) 32%, transparent);
+  color: var(--admin-green);
+  background: var(--admin-green-soft);
+}
+
+.lab-job-status.is-danger {
+  border-color: color-mix(in srgb, var(--admin-red) 32%, transparent);
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
+}
+
+.lab-timings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.lab-timings > div {
+  padding: 10px 12px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-base, 8px);
+  background: var(--admin-surface);
+}
+
+.lab-timings dt {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--admin-muted);
+}
+
+.lab-timings dd {
+  margin: 4px 0 0;
+  font-family: var(--admin-font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-text);
+}
+
+@media (max-width: 700px) {
+  .lab-panel {
+    padding: 16px;
+  }
+
+  select,
+  input[type="number"],
+  input[type="text"] {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .lab-fields > label {
+    width: 100%;
+  }
+
+  .lab-buttons .el-button {
+    margin-left: 0;
+  }
+}
 </style>

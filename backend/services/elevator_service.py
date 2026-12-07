@@ -70,6 +70,7 @@ class ElevatorService:
         )
 
         self._monitors: Dict[str, ElevatorMonitor] = {}
+        self._elevators_lock = threading.RLock()
         self._elevators: Dict[str, Elevator] = {}
         self._callbacks: Dict[str, List[Callable]] = {
             "on_state_change": [],
@@ -155,31 +156,45 @@ class ElevatorService:
         camera_model: str = "",
         has_audio: bool = True,
         assignee_id: str = "",
+        license_service=None,
     ) -> Elevator:
-        elevator = Elevator(
-            id=str(uuid.uuid4()),
-            name=name,
-            rtsp_url=rtsp_url,
-            location=location,
-            building=building,
-            floor=floor,
-            camera_ip=camera_ip,
-            camera_port=camera_port,
-            camera_vendor=camera_vendor,
-            camera_model=camera_model,
-            has_audio=has_audio,
-            assignee_id=assignee_id,
-        )
+        with self._elevators_lock:
+            if license_service is not None:
+                billable_count = sum(
+                    1
+                    for item in self._elevators.values()
+                    if not str(getattr(item, "id", "")).startswith("office-simulation-")
+                )
+                quota = license_service.check_elevator_quota(billable_count)
+                if not quota.get("allowed", True):
+                    raise PermissionError(quota.get("reason", "license_elevator_quota_exceeded"))
 
-        self.elevator_repository.save(elevator)
-        self._elevators[elevator.id] = elevator
-        return elevator
+            elevator = Elevator(
+                id=str(uuid.uuid4()),
+                name=name,
+                rtsp_url=rtsp_url,
+                location=location,
+                building=building,
+                floor=floor,
+                camera_ip=camera_ip,
+                camera_port=camera_port,
+                camera_vendor=camera_vendor,
+                camera_model=camera_model,
+                has_audio=has_audio,
+                assignee_id=assignee_id,
+            )
+
+            self.elevator_repository.save(elevator)
+            self._elevators[elevator.id] = elevator
+            return elevator
 
     def get_elevator(self, elevator_id: str) -> Optional[Elevator]:
-        return self._elevators.get(elevator_id)
+        with self._elevators_lock:
+            return self._elevators.get(elevator_id)
 
     def get_all_elevators(self) -> List[Elevator]:
-        return list(self._elevators.values())
+        with self._elevators_lock:
+            return list(self._elevators.values())
 
     def update_elevator(self, elevator: Elevator) -> bool:
         if getattr(self, 'smoking', None):
@@ -187,8 +202,9 @@ class ElevatorService:
         elevator.normalize_directory_fields()
         elevator.updated_at = datetime.now()
         self._stamp_roi_frame_shape(elevator)
-        self.elevator_repository.save(elevator)
-        self._elevators[elevator.id] = elevator
+        with self._elevators_lock:
+            self.elevator_repository.save(elevator)
+            self._elevators[elevator.id] = elevator
         self._apply_runtime_elevator_settings(elevator)
         return True
 
@@ -306,10 +322,11 @@ class ElevatorService:
         calibration.mark_door_baseline_pending(pending_items)
 
     def confirm_door_baseline(self, elevator_id: str, *, note: str = "") -> Optional[Elevator]:
-        elevator = self.get_elevator(elevator_id)
-        if not elevator:
+        existing = self.get_elevator(elevator_id)
+        if not existing:
             return None
 
+        elevator = copy.deepcopy(existing)
         if elevator.last_calibration is None:
             return elevator
 
@@ -325,9 +342,10 @@ class ElevatorService:
         self.stop_monitor(elevator_id)
         self.live_preview_manager.stop_source(elevator_id)
 
-        result = self.elevator_repository.delete(elevator_id)
-        if result:
-            self._elevators.pop(elevator_id, None)
+        with self._elevators_lock:
+            result = self.elevator_repository.delete(elevator_id)
+            if result:
+                self._elevators.pop(elevator_id, None)
         return result
 
     def start_monitor(self, elevator_id: str) -> bool:
@@ -2032,7 +2050,7 @@ class ElevatorService:
 
     def get_all_status(self) -> List[Dict]:
         result = []
-        for elevator in self._elevators.values():
+        for elevator in self.get_all_elevators():
             monitor = self._monitors.get(elevator.id)
             cached_status = self._monitor_status_cache.get(elevator.id)
             status = {
@@ -2155,7 +2173,7 @@ class ElevatorService:
         return payload
 
     def get_alarming_elevators(self) -> List[Elevator]:
-        return [elevator for elevator in self._elevators.values() if elevator.is_alarming()]
+        return [elevator for elevator in self.get_all_elevators() if elevator.is_alarming()]
 
     def start_all_monitors(self):
         self.monitor_lifecycle.start_all_monitors()

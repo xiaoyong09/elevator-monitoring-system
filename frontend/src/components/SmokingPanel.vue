@@ -75,5 +75,151 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
 </script>
 
 <style scoped>
-.smoking-panel{padding:22px;border:1px solid var(--el-border-color);border-radius:8px;background:var(--el-bg-color);color:var(--admin-text);margin-bottom:20px}.smoking-panel p{line-height:1.8;color:var(--admin-text-soft)}.smoking-heading,.smoking-facts,.smoking-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.smoking-heading{justify-content:space-between}.smoking-heading h2{font-size:18px}.smoking-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:18px 0}.smoking-form label{display:grid;gap:8px;font-size:14px}.smoking-form input,.smoking-form select{min-height:38px;padding:8px;background:var(--el-bg-color);border:1px solid var(--el-border-color);border-radius:4px;color:inherit;width:100%;box-sizing:border-box}.smoking-check{display:flex;align-items:flex-start;gap:8px;line-height:1.8;margin:18px 0}.smoking-check input{margin-top:6px}.smoking-event{border-top:1px solid var(--el-border-color);padding:18px 0}.smoking-event img{max-width:100%;width:420px;height:auto}.smoking-error{color:var(--el-color-danger)!important}
+.smoking-panel {
+  padding: var(--space-5, 20px);
+  border: 1px solid var(--admin-line, #2a3b4e);
+  border-radius: var(--radius-md, 8px);
+  background: var(--admin-surface, #162230);
+  box-shadow: var(--admin-shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.16));
+  color: var(--admin-text, #edf5fb);
+  margin-bottom: 20px;
+}
+
+.smoking-panel p {
+  line-height: 1.75;
+  color: var(--admin-text-soft, #bdcbd8);
+  font-size: 13px;
+}
+
+.smoking-panel h3 {
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--admin-text, #edf5fb);
+}
+
+.smoking-heading,
+.smoking-facts,
+.smoking-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.smoking-heading {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--admin-line-soft, #1f2e3f);
+}
+
+.smoking-heading h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--admin-text, #edf5fb);
+}
+
+.smoking-facts {
+  margin: 12px 0;
+}
+
+.smoking-facts span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--admin-line, #2a3b4e);
+  border-radius: var(--radius-full, 999px);
+  background: var(--admin-surface-raised, #1b2938);
+  color: var(--admin-text-soft, #bdcbd8);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.smoking-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.smoking-form label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--admin-text-soft, #bdcbd8);
+}
+
+.smoking-form input,
+.smoking-form select {
+  min-height: 38px;
+  padding: 8px 10px;
+  background: var(--admin-surface-raised, #1b2938);
+  border: 1px solid var(--admin-line, #2a3b4e);
+  border-radius: var(--radius-base, 6px);
+  color: var(--admin-text, #edf5fb);
+  width: 100%;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color var(--duration-fast, 120ms) ease, box-shadow var(--duration-fast, 120ms) ease;
+}
+
+.smoking-form input:focus,
+.smoking-form select:focus {
+  border-color: var(--admin-accent, #20b8c7);
+  box-shadow: var(--admin-shadow-glow, 0 0 0 3px rgba(32, 184, 199, 0.14));
+}
+
+.smoking-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.75;
+  margin: 16px 0;
+  font-size: 13px;
+  color: var(--admin-text-soft, #bdcbd8);
+  cursor: pointer;
+}
+
+.smoking-check input {
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  accent-color: var(--admin-accent, #20b8c7);
+}
+
+.smoking-event {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-line, #2a3b4e);
+  border-radius: var(--radius-md, 8px);
+  background: var(--admin-surface-raised, #1b2938);
+  display: grid;
+  gap: 10px;
+}
+
+.smoking-event strong {
+  color: var(--admin-text, #edf5fb);
+  font-size: 14px;
+}
+
+.smoking-event img {
+  max-width: 100%;
+  width: 420px;
+  height: auto;
+  border-radius: var(--radius-base, 6px);
+  border: 1px solid var(--admin-line, #2a3b4e);
+}
+
+.smoking-error {
+  padding: 10px 14px;
+  margin: 10px 0;
+  border: 1px solid color-mix(in srgb, var(--admin-red, #f16b78) 40%, var(--admin-line, #2a3b4e));
+  border-radius: var(--radius-base, 6px);
+  background: var(--admin-red-soft, rgba(241, 107, 120, 0.14));
+  color: var(--admin-red, #f16b78) !important;
+}
 </style>

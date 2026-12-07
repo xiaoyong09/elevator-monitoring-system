@@ -83,7 +83,13 @@ class SmokingModel:
 
     def detect(self, frame, people, confidence):
         detections = []
-        for person in people[:3]:
+        prioritized = sorted(
+            people,
+            key=lambda item: float((item.get('box') or {}).get('width', 0) or 0)
+            * float((item.get('box') or {}).get('height', 0) or 0),
+            reverse=True,
+        )
+        for person in prioritized[:4]:
             box = person['box']; x, y, w, h = (int(box[k]) for k in ('x', 'y', 'width', 'height'))
             # Native upper-body crop improves scale; no hand-to-mouth-only rule.
             patch = frame[y:y+max(1, int(h*.5)), x:x+w]
@@ -156,23 +162,32 @@ class SmokingConsensus:
             self.tracks.clear()
         self.last_source = source_time
         seen = {str(item['track_id']) for item in detections}
+        window_seconds = max(settings.confirm_seconds + 4.0, settings.interval_seconds * (settings.min_samples + 2))
         for key in list(self.tracks):
-            if source_time-self.tracks[key]['last'] >= settings.clear_seconds:
+            track = self.tracks[key]
+            if source_time-track['last'] >= settings.clear_seconds:
                 del self.tracks[key]
             elif key not in seen:
-                self.tracks[key]['samples'] = 0
-                self.tracks[key]['first'] = source_time
+                track['misses'] = int(track.get('misses', 0) or 0) + 1
+                # Tolerate at most one brief occlusion frame once at least 2 hits exist;
+                # an isolated single-frame blip or 2+ consecutive misses reset history.
+                if len(track.get('hits', ())) < 2 or track['misses'] > 1:
+                    track['hits'] = []
         for key in seen:
-            track = self.tracks.setdefault(key, dict(first=source_time, last=source_time, samples=0, latched=False))
-            track['last'] = source_time; track['samples'] += 1
-            if (not track['latched'] and track['samples'] >= settings.min_samples
-                    and source_time-track['first'] >= settings.confirm_seconds):
+            track = self.tracks.setdefault(key, dict(last=source_time, hits=[], misses=0, latched=False))
+            track['last'] = source_time
+            track['misses'] = 0
+            hits = [ts for ts in track.get('hits', []) if source_time - ts <= window_seconds]
+            hits.append(source_time)
+            track['hits'] = hits
+            if (not track['latched'] and len(hits) >= settings.min_samples
+                    and source_time - hits[0] >= settings.confirm_seconds):
                 track['latched'] = True
                 if now-self.last_event_monotonic < settings.cooldown_seconds:
                     continue
                 self.last_event_monotonic = now
-                return dict(track_id=key, observation_count=track['samples'],
-                    first_observed_at=track['first'], confirmed_source_at=source_time,
+                return dict(track_id=key, observation_count=len(hits),
+                    first_observed_at=hits[0], confirmed_source_at=source_time,
                     candidate_detections=[d for d in detections if str(d['track_id']) == key],
                     kind='suspected_smoking', decision_basis='specialist_model_upper_body_temporal_consensus',
                     limitations='疑似吸烟候选；未证明点燃、口鼻接触或电子烟，非火灾报警')

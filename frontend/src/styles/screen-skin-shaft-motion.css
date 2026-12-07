@@ -1,0 +1,547 @@
+/*
+ * Shaft Industrial Dark Skin — Obsidian & Amber LED Motion Layer
+ * Strictly scoped to .dashboard-screen-frame[data-screen-skin='shaft']
+ * Zero side effects on 'classic' skin or admin light theme.
+ * Uses GPU-composited properties (transform, opacity, filter, background-position).
+ */
+
+/* ---------- 1. Header Amber Pulse & Metallic Title Sheen ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__line {
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__line::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 130, 0.96), transparent);
+  transform: translateX(-120%);
+  will-change: transform, opacity;
+  animation: shaftHeaderPulse 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__title h1 {
+  background: linear-gradient(
+    105deg,
+    #f4efe6 0%,
+    #ffffff 36%,
+    #ffd466 50%,
+    #ffffff 64%,
+    #f4efe6 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 12px rgba(255, 176, 0, 0.28));
+  will-change: background-position;
+  animation: shaftTitleSheen 8s ease-in-out infinite;
+}
+
+/* ---------- 2. LED Clock Halo, Chrono Pulse & Status Beacon ---------- */
+/* Preserve dot-matrix background & keep ::before / ::after content: none */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__ring {
+  will-change: box-shadow, border-color;
+  animation: shaftLedHalo 4.6s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__top strong {
+  will-change: filter;
+  animation: shaftChronoPulse 4s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__status i {
+  position: relative;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-clock-card__status i::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 176, 0, 0.78);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: shaftStatusPing 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* ---------- 3. Staggered Mechanical Panel Entrance ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--left,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--center,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--right,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-visual-deck .visual-card {
+  animation: shaftPanelEnter 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--left {
+  animation-delay: 30ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--center {
+  animation-delay: 95ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-column--right {
+  animation-delay: 160ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-visual-deck .visual-card:nth-child(1) {
+  animation-delay: 130ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-visual-deck .visual-card:nth-child(2) {
+  animation-delay: 190ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-visual-deck .visual-card:nth-child(3) {
+  animation-delay: 250ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-visual-deck .visual-card:nth-child(4) {
+  animation-delay: 310ms;
+}
+
+/* ---------- 4. Industrial TechPanel Top Rail Sweep & Hover Edge Lift ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel {
+  transition:
+    border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel:hover {
+  border-color: rgba(255, 176, 0, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 201, 61, 0.14),
+    0 10px 26px rgba(0, 0, 0, 0.56),
+    0 0 18px rgba(255, 176, 0, 0.1);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel__header {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .tech-panel__header::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 201, 61, 0.88), transparent);
+  transform: translateX(-120%);
+  will-change: transform, opacity;
+  animation: shaftRailSweep 7.8s ease-in-out infinite;
+}
+
+/* ---------- 5. Standby Shaft Call Button Pulse ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .empty-video .el-icon {
+  will-change: filter, box-shadow;
+  animation: shaftCallBtnBreath 3.4s ease-in-out infinite;
+}
+
+/* ---------- 6. Bottom Telemetry Cards & Mini Charts ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--shaft-amber);
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.54),
+    inset 0 0 0 1px rgba(255, 176, 0, 0.24),
+    0 0 16px rgba(255, 176, 0, 0.12);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card__scan {
+  display: block;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(255, 176, 0, 0.09) 50%,
+    transparent 85%
+  );
+  transform: translateX(-140%) skewX(-18deg);
+  will-change: transform, opacity;
+  animation: shaftCardSweep 6.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--loop .visual-card__scan,
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--flow .visual-card__scan {
+  background: linear-gradient(
+    110deg,
+    transparent 15%,
+    rgba(98, 214, 143, 0.09) 50%,
+    transparent 85%
+  );
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--alarm .visual-card__scan {
+  animation-delay: 0s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--loop .visual-card__scan {
+  animation-delay: 1.6s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--access .visual-card__scan {
+  animation-delay: 3.2s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-card--flow .visual-card__scan {
+  animation-delay: 4.8s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline__line {
+  will-change: filter;
+  animation: shaftSparkGlow 3.6s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: shaftSparkDot 2.8s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle:nth-of-type(2) {
+  animation-delay: 0.35s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle:nth-of-type(3) {
+  animation-delay: 0.7s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle:nth-of-type(4) {
+  animation-delay: 1.05s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-sparkline circle:nth-of-type(5) {
+  animation-delay: 1.4s;
+}
+
+/* Preserve existing conic-gradient background and keep ::before / ::after content: none */
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring {
+  animation: shaftRingAuraAmber 4.2s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .visual-ring--cyan {
+  animation: shaftRingAuraGreen 4.2s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i {
+  will-change: opacity, transform;
+  animation: shaftLampWave 3.4s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i:nth-child(2n) {
+  animation-delay: 0.45s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .channel-slots i:nth-child(3n) {
+  animation-delay: 0.9s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .flow-bars {
+  transform-origin: bottom center;
+  will-change: opacity, transform;
+  animation: shaftFlowBreath 3.8s ease-in-out infinite;
+}
+
+/* ---------- 7. Left Metric Tiles & Control Micro-Interactions ---------- */
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile::after {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 201, 61, 0.11) 50%,
+    transparent 80%
+  );
+  transform: translateX(-150%) skewX(-18deg);
+  will-change: transform, opacity;
+  animation: shaftMetricSheen 8.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile:nth-child(2)::after {
+  animation-delay: 1.8s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile:nth-child(3)::after {
+  animation-delay: 3.6s;
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .left-metrics .metric-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 176, 0, 0.56);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right .el-button {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button:hover,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right .el-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(255, 176, 0, 0.16);
+}
+
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-command-strip button:active,
+.dashboard-screen-frame[data-screen-skin='shaft'] .split-mode-button:active,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-tabs button:active,
+.dashboard-screen-frame[data-screen-skin='shaft'] .screen-frame__right .el-button:active {
+  transform: scale(0.98);
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes shaftHeaderPulse {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(340%);
+    opacity: 0;
+  }
+}
+
+@keyframes shaftTitleSheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes shaftLedHalo {
+  0%,
+  100% {
+    border-color: var(--shaft-line);
+    box-shadow: inset 0 0 0 2px #2a2d31, inset 0 2px 6px #000000, 0 0 6px rgba(255, 176, 0, 0.08);
+  }
+  50% {
+    border-color: rgba(255, 176, 0, 0.56);
+    box-shadow: inset 0 0 0 2px #2a2d31, inset 0 2px 6px #000000, 0 0 14px rgba(255, 176, 0, 0.24);
+  }
+}
+
+@keyframes shaftChronoPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(255, 176, 0, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 12px rgba(255, 201, 61, 0.7));
+  }
+}
+
+@keyframes shaftStatusPing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes shaftPanelEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes shaftRailSweep {
+  0%,
+  22% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.88;
+  }
+  75% {
+    transform: translateX(320%);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translateX(320%);
+    opacity: 0;
+  }
+}
+
+@keyframes shaftCallBtnBreath {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 8px rgba(255, 176, 0, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(255, 201, 61, 0.72));
+  }
+}
+
+@keyframes shaftCardSweep {
+  0%,
+  46% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  58% {
+    opacity: 0.65;
+  }
+  84% {
+    transform: translateX(360%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(360%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes shaftSparkGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(255, 201, 61, 0.85));
+  }
+}
+
+@keyframes shaftSparkDot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 1;
+  }
+}
+
+@keyframes shaftRingAuraAmber {
+  0%,
+  100% {
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5), 0 0 10px rgba(255, 176, 0, 0.12);
+  }
+  50% {
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5), 0 0 20px rgba(255, 176, 0, 0.28);
+  }
+}
+
+@keyframes shaftRingAuraGreen {
+  0%,
+  100% {
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5), 0 0 10px rgba(98, 214, 143, 0.14);
+  }
+  50% {
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5), 0 0 20px rgba(98, 214, 143, 0.32);
+  }
+}
+
+@keyframes shaftLampWave {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scaleY(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.05);
+  }
+}
+
+@keyframes shaftFlowBreath {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: scaleY(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.03);
+  }
+}
+
+@keyframes shaftMetricSheen {
+  0%,
+  56% {
+    transform: translateX(-150%) skewX(-18deg);
+    opacity: 0;
+  }
+  68% {
+    opacity: 0.82;
+  }
+  92% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* ---------- 8. Accessibility: Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-screen-frame[data-screen-skin='shaft'] *,
+  .dashboard-screen-frame[data-screen-skin='shaft'] *::before,
+  .dashboard-screen-frame[data-screen-skin='shaft'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

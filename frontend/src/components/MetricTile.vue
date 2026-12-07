@@ -6,11 +6,13 @@
     type="button"
     @click="$emit('click')"
   >
+    <slot name="backdrop" />
     <span class="metric-tile__label">{{ label }}</span>
     <strong class="metric-tile__value">{{ value }}</strong>
     <span v-if="hint" class="metric-tile__hint">{{ hint }}</span>
   </button>
   <div v-else class="metric-tile" :class="`metric-tile--${tone}`">
+    <slot name="backdrop" />
     <span class="metric-tile__label">{{ label }}</span>
     <strong class="metric-tile__value">{{ value }}</strong>
     <span v-if="hint" class="metric-tile__hint">{{ hint }}</span>

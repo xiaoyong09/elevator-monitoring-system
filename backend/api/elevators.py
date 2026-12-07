@@ -6,6 +6,7 @@ from datetime import datetime
 import base64
 from pathlib import Path
 import time
+import copy
 from typing import List, Optional
 
 import cv2
@@ -390,9 +391,10 @@ async def get_elevator(elevator_id: str, request: Request):
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    elevator = service.get_elevator(elevator_id)
-    if not elevator:
+    existing = service.get_elevator(elevator_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="电梯不存在")
+    elevator = copy.deepcopy(existing)
 
     return {
         **elevator.to_dict(),
@@ -407,20 +409,38 @@ async def create_elevator(req: CreateElevatorRequest, request: Request, _: None 
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    elevator = await run_in_threadpool(
-        service.create_elevator,
-        name=req.name,
-        rtsp_url=req.rtsp_url,
-        location=req.location,
-        building=req.building,
-        floor=req.floor,
-        camera_ip=req.camera_ip,
-        camera_port=req.camera_port,
-        camera_vendor=req.camera_vendor,
-        camera_model=req.camera_model,
-        has_audio=req.has_audio,
-        assignee_id=req.assignee_id,
-    )
+    license_state = getattr(getattr(request, "app", None), "state", None)
+    license_service = getattr(license_state, "license_service", None)
+    if license_service is None:
+        from ..runtime_context import get_runtime_optional
+        from ..services.license_service import LicenseService
+
+        runtime = get_runtime_optional(request)
+        rt_root = getattr(runtime, "runtime_root", None)
+        if rt_root is None and getattr(getattr(service, "db", None), "db_path", None):
+            from pathlib import Path
+            rt_root = Path(service.db.db_path).resolve().parent.parent
+        if rt_root is not None:
+            license_service = LicenseService(rt_root)
+
+    try:
+        elevator = await run_in_threadpool(
+            service.create_elevator,
+            name=req.name,
+            rtsp_url=req.rtsp_url,
+            location=req.location,
+            building=req.building,
+            floor=req.floor,
+            camera_ip=req.camera_ip,
+            camera_port=req.camera_port,
+            camera_vendor=req.camera_vendor,
+            camera_model=req.camera_model,
+            has_audio=req.has_audio,
+            assignee_id=req.assignee_id,
+            license_service=license_service,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     if req.config:
         from ..models.elevator import ElevatorConfig as ElevatorConfigModel
@@ -437,6 +457,10 @@ async def create_elevator(req: CreateElevatorRequest, request: Request, _: None 
             door_cycle_window_seconds=req.config.door_cycle_window_seconds,
             door_cycle_count_threshold=req.config.door_cycle_count_threshold,
             door_cycle_cooldown=req.config.door_cycle_cooldown,
+            motion_region_min_active_count=req.config.motion_region_min_active_count,
+            evidence_short_window_seconds=req.config.evidence_short_window_seconds,
+            evidence_review_window_seconds=req.config.evidence_review_window_seconds,
+            ai_result_max_age_seconds=req.config.ai_result_max_age_seconds,
         )
         await run_in_threadpool(service.update_elevator, elevator)
 
@@ -458,9 +482,10 @@ async def update_elevator(
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    elevator = service.get_elevator(elevator_id)
-    if not elevator:
+    existing = service.get_elevator(elevator_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="电梯不存在")
+    elevator = copy.deepcopy(existing)
 
     from ..models.elevator import ElevatorConfig as ElevatorConfigModel, ROIPosition
 
@@ -514,6 +539,10 @@ async def update_elevator(
             door_cycle_window_seconds=req.config.door_cycle_window_seconds,
             door_cycle_count_threshold=req.config.door_cycle_count_threshold,
             door_cycle_cooldown=req.config.door_cycle_cooldown,
+            motion_region_min_active_count=req.config.motion_region_min_active_count,
+            evidence_short_window_seconds=req.config.evidence_short_window_seconds,
+            evidence_review_window_seconds=req.config.evidence_review_window_seconds,
+            ai_result_max_age_seconds=req.config.ai_result_max_age_seconds,
         )
 
     if req.rois is not None:
@@ -538,7 +567,7 @@ async def delete_elevator(elevator_id: str, request: Request, _: None = Depends(
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    if not service.delete_elevator(elevator_id):
+    if not await run_in_threadpool(service.delete_elevator, elevator_id):
         raise HTTPException(status_code=404, detail="电梯不存在")
     return {"message": "电梯已删除"}
 
@@ -549,9 +578,10 @@ async def start_monitor(elevator_id: str, request: Request, _: None = Depends(re
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    elevator = service.get_elevator(elevator_id)
-    if not elevator:
+    existing = service.get_elevator(elevator_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="电梯不存在")
+    elevator = copy.deepcopy(existing)
 
     if not await run_in_threadpool(service.start_monitor, elevator_id):
         diagnostics = service.get_monitor_diagnostics(elevator_id)
@@ -894,9 +924,10 @@ async def calibrate_elevator(elevator_id: str, request: Request, _: None = Depen
     if not service:
         raise HTTPException(status_code=500, detail="服务未初始化")
 
-    elevator = service.get_elevator(elevator_id)
-    if not elevator:
+    existing = service.get_elevator(elevator_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="电梯不存在")
+    elevator = copy.deepcopy(existing)
 
     monitor = service.get_monitor(elevator_id)
     if not monitor:
@@ -975,7 +1006,7 @@ async def calibrate_elevator(elevator_id: str, request: Request, _: None = Depen
         door_roi=elevator.get_roi("door"),
     )
     try:
-        service.update_elevator(elevator)
+        await run_in_threadpool(service.update_elevator, elevator)
     except Exception as exc:
         diagnostics = service.get_monitor_diagnostics(elevator_id)
         diagnostics["last_error"] = "calibration_persist_failed"
@@ -1013,7 +1044,7 @@ async def confirm_door_baseline(
     if elevator.last_calibration is None:
         raise HTTPException(status_code=400, detail="褰撳墠鐢垫杩樻病鏈夊彲纭鐨勯棬鐘舵€佸熀绾?")
 
-    updated = service.confirm_door_baseline(elevator_id, note=req.note)
+    updated = await run_in_threadpool(lambda: service.confirm_door_baseline(elevator_id, note=req.note))
     if updated is None:
         raise HTTPException(status_code=404, detail="鐢垫涓嶅瓨鍦?")
 
@@ -1041,9 +1072,10 @@ async def recommend_recognition_profile(
     _: None = Depends(require_write_access),
 ):
     service = get_elevator_service(request)
-    elevator = service.get_elevator(elevator_id) if service else None
-    if elevator is None:
+    existing = service.get_elevator(elevator_id) if service else None
+    if existing is None:
         raise HTTPException(status_code=404, detail="elevator_not_found")
+    elevator = copy.deepcopy(existing)
     profile = RecognitionProfileService().recommend(elevator, _field_feedback_samples(request))
     elevator.recognition_profile = profile
     await run_in_threadpool(service.update_elevator, elevator)
@@ -1057,9 +1089,10 @@ async def apply_recognition_profile(
     _: None = Depends(require_write_access),
 ):
     service = get_elevator_service(request)
-    elevator = service.get_elevator(elevator_id) if service else None
-    if elevator is None:
+    existing = service.get_elevator(elevator_id) if service else None
+    if existing is None:
         raise HTTPException(status_code=404, detail="elevator_not_found")
+    elevator = copy.deepcopy(existing)
     try:
         profile = RecognitionProfileService().apply(elevator)
     except ValueError as exc:
@@ -1076,9 +1109,10 @@ async def rollback_recognition_profile(
     _: None = Depends(require_write_access),
 ):
     service = get_elevator_service(request)
-    elevator = service.get_elevator(elevator_id) if service else None
-    if elevator is None:
+    existing = service.get_elevator(elevator_id) if service else None
+    if existing is None:
         raise HTTPException(status_code=404, detail="elevator_not_found")
+    elevator = copy.deepcopy(existing)
     try:
         profile = RecognitionProfileService().rollback(elevator)
     except ValueError as exc:

@@ -1,10 +1,6 @@
 <template>
   <div class="lifecycle-page">
-    <AdminPageHeader
-      title="生命周期管理"
-      eyebrow="设备全寿命"
-      :breadcrumbs="[{ label: '运维处置' }, { label: '生命周期' }]"
-    >
+    <AdminPageHeader title="生命周期">
       <template #actions>
         <el-button type="primary" :loading="lifecycleStore.loading" @click="loadData">
           刷新
@@ -14,69 +10,20 @@
 
     <AdminStatStrip :items="lifecycleStatItems" />
 
-    <section class="lifecycle-command-board">
-      <div class="lifecycle-command-board__summary">
-        <div class="command-hero">
-          <div class="command-copy">
-            <span>寿命台账</span>
-            <strong>{{ lifecycleCommandSummary.title }}</strong>
-            <p>{{ lifecycleCommandSummary.description }}</p>
-          </div>
-        </div>
-        <div class="command-metrics">
-          <div
-            v-for="item in commandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="lifecycle-command-board__flow">
-        <div class="board-title-row">
-          <span>阶段分布</span>
-          <strong>{{ lifecycleStore.items.length }} 台</strong>
-        </div>
-        <div class="flow-list">
-          <div
-            v-for="item in stageFlowItems"
-            :key="item.stage"
-            class="flow-item"
-            :class="`is-${item.tone}`"
-          >
-            <div>
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-            </div>
-            <em><i :style="{ width: `${item.percent}%` }"></i></em>
-          </div>
-        </div>
-      </div>
-
-      <div class="lifecycle-command-board__queue">
-        <div class="board-title-row">
-          <span>风险队列</span>
-          <strong>{{ lifecycleStore.riskQueue.length }} 项</strong>
-        </div>
-        <div v-if="lifecycleStore.riskQueue.length" class="risk-list">
-          <button
-            v-for="item in lifecycleStore.riskQueue"
-            :key="item.event.id"
-            type="button"
-            class="risk-item"
-            :class="`is-${item.tone}`"
-            @click="openDetailByElevator(item.elevator.id)"
-          >
-            <span>{{ item.elevator.name || item.elevator.id }}</span>
-            <strong>{{ item.event.stage_label }}</strong>
-            <small>{{ item.event.title }} · {{ formatLifecycleDate(item.event.due_at) }}</small>
-          </button>
-        </div>
-        <div v-else class="risk-empty">暂无临期或逾期生命周期事项</div>
+    <section v-if="lifecycleStore.riskQueue.length" class="admin-attention-strip" aria-label="临期与逾期提醒">
+      <span class="admin-attention-strip__label is-danger">临期/逾期提醒（{{ lifecycleStore.riskQueue.length }} 项）：</span>
+      <div class="admin-attention-strip__list">
+        <button
+          v-for="item in lifecycleStore.riskQueue"
+          :key="item.event.id"
+          type="button"
+          class="admin-attention-strip__item"
+          :class="`is-${item.tone}`"
+          @click="openDetailByElevator(item.elevator.id)"
+        >
+          <span>{{ item.elevator.name || item.elevator.id }}</span>
+          <strong>{{ item.event.stage_label }} · {{ formatLifecycleDate(item.event.due_at) }}</strong>
+        </button>
       </div>
     </section>
 
@@ -830,10 +777,10 @@ watch(
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #d7e5f7;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .lifecycle-command-board__summary::before,
@@ -842,7 +789,7 @@ watch(
   position: absolute;
   inset: 0 auto 0 0;
   width: 2px;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -874,7 +821,7 @@ watch(
 .command-metric span,
 .flow-item span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -882,7 +829,7 @@ watch(
 .command-copy strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
   white-space: nowrap;
@@ -893,7 +840,7 @@ watch(
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-text-soft);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -904,7 +851,7 @@ watch(
   display: block;
   margin-top: 4px;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -925,9 +872,9 @@ watch(
   height: 58px;
   padding: 7px 10px;
   overflow: hidden;
-  border: 1px solid #dce8f7;
-  border-radius: 5px;
-  background: rgba(246, 250, 255, 0.9);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric::after {
@@ -937,28 +884,28 @@ watch(
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-accent);
   box-shadow: none;
   content: "";
 }
 
 .command-metric.is-green::after,
 .flow-item.is-green i {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .command-metric.is-amber::after,
 .flow-item.is-amber i {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .command-metric.is-red::after,
 .flow-item.is-red i {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .command-metric strong {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 18px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -966,7 +913,7 @@ watch(
 
 .command-metric small {
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -981,7 +928,7 @@ watch(
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -994,9 +941,9 @@ watch(
 .flow-item {
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid #dce8f7;
-  border-radius: 5px;
-  background: #f8fbff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .flow-item div {
@@ -1007,7 +954,7 @@ watch(
 }
 
 .flow-item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -1018,14 +965,14 @@ watch(
   margin-top: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: var(--admin-line-soft);
 }
 
 .flow-item i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f7df6;
+  background: var(--admin-accent);
 }
 
 .risk-item {
@@ -1035,22 +982,22 @@ watch(
   width: 100%;
   min-height: 42px;
   padding: 6px 9px;
-  border: 1px solid #dbe7f8;
-  border-radius: 5px;
-  color: #10233f;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
   text-align: left;
-  background: #f8fafc;
+  background: var(--admin-surface-raised);
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
 }
 
 .risk-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-line-strong);
+  background: var(--admin-accent-soft);
 }
 
 .risk-item.is-red {
-  border-color: rgba(255, 93, 113, 0.34);
+  border-color: color-mix(in srgb, var(--admin-red) 40%, transparent);
 }
 
 .risk-item span,
@@ -1067,17 +1014,18 @@ watch(
 }
 
 .risk-item strong {
-  color: #ef9b25;
+  color: var(--admin-amber);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .risk-item.is-red strong {
-  color: #e34d59;
+  color: var(--admin-red);
 }
 
 .risk-item small {
   grid-column: 1 / -1;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1085,7 +1033,7 @@ watch(
   display: grid;
   min-height: 126px;
   place-items: center;
-  color: #6f7f9c;
+  color: var(--admin-text-soft);
   font-size: 13px;
   text-align: center;
 }
@@ -1098,7 +1046,7 @@ watch(
 }
 
 .card-header span {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   font-weight: 800;
 }
@@ -1106,7 +1054,7 @@ watch(
 .card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1126,9 +1074,9 @@ watch(
 .lifecycle-table-card {
   max-width: 100%;
   overflow: hidden;
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .lifecycle-table-card :deep(.el-card__header) {
@@ -1152,8 +1100,8 @@ watch(
 }
 
 .lifecycle-table :deep(.el-table__row:hover) {
-  background: #f6faff;
-  box-shadow: inset 2px 0 0 #2f7df6;
+  background: var(--admin-accent-soft);
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 .lifecycle-table :deep(td.el-table__cell) {
@@ -1172,19 +1120,19 @@ watch(
   width: 10px;
   height: 36px;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-accent);
 }
 
 .elevator-cell__mark.is-red {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .elevator-cell__mark.is-amber {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .elevator-cell__mark.is-green {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .elevator-cell strong,
@@ -1202,8 +1150,9 @@ watch(
 .event-cell strong,
 .count-cell {
   display: block;
-  color: #16233f;
+  color: var(--admin-text);
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .elevator-cell small,
@@ -1211,7 +1160,7 @@ watch(
 .due-cell small {
   display: block;
   margin-top: 4px;
-  color: #7587a1;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1249,9 +1198,9 @@ watch(
   display: grid;
   gap: 12px;
   padding: 12px;
-  border: 1px solid #dce8f7;
-  border-radius: 6px;
-  background: #ffffff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface);
 }
 
 .mobile-card-head {
@@ -1273,7 +1222,7 @@ watch(
 
 .mobile-card-head strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 800;
 }
@@ -1281,7 +1230,7 @@ watch(
 .mobile-card-head small {
   display: block;
   margin-top: 4px;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1295,21 +1244,23 @@ watch(
 .mobile-card-facts div {
   min-width: 0;
   padding: 8px;
-  border-radius: 5px;
-  background: #f6faff;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .mobile-card-facts dt {
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
 
 .mobile-card-facts dd {
   margin: 4px 0 0;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 13px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .mobile-card-foot {
@@ -1320,7 +1271,7 @@ watch(
 }
 
 .mobile-card-foot > span {
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1343,7 +1294,7 @@ watch(
 
 .detail-overview span,
 .detail-card-title {
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
@@ -1351,14 +1302,14 @@ watch(
 .detail-overview strong {
   display: block;
   margin-top: 4px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 18px;
 }
 
 .detail-overview small {
   display: block;
   margin-top: 4px;
-  color: #71839b;
+  color: var(--admin-muted);
 }
 
 .detail-overview__tags {
@@ -1390,7 +1341,7 @@ watch(
 }
 
 .timeline-row strong {
-  color: #10233f;
+  color: var(--admin-text);
 }
 
 .timeline-row small,
@@ -1398,7 +1349,7 @@ watch(
 .timeline-note {
   display: block;
   margin-top: 4px;
-  color: #6f7f9c;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -1420,22 +1371,29 @@ watch(
   gap: 5px;
   min-height: 58px;
   padding: 10px;
-  border: 1px solid #dce8f7;
-  border-radius: 5px;
-  color: #10233f;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
   text-align: left;
-  background: #f8fbff;
+  background: var(--admin-surface-raised);
   cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+
+.related-grid button:hover {
+  border-color: var(--admin-line-strong);
+  background: var(--admin-accent-soft);
 }
 
 .related-grid span {
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
 
 .related-grid strong {
   font-size: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1180px) {

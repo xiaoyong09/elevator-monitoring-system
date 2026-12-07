@@ -7,6 +7,7 @@ import {
 } from './backendConnection'
 
 const OPERATOR_TOKEN_STORAGE_KEY = 'elevatorOperatorToken'
+const ADMIN_SESSION_STORAGE_KEY = 'elevatorAdminSessionToken'
 
 export const apiClient = axios.create({
   baseURL: '/api',
@@ -55,6 +56,30 @@ export function setOperatorToken(token) {
   }
 }
 
+export function getAdminSessionToken() {
+  try {
+    return getStorage()?.getItem(ADMIN_SESSION_STORAGE_KEY) || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+export function setAdminSessionToken(token) {
+  try {
+    const storage = getStorage()
+    if (!storage) {
+      return
+    }
+    if (token) {
+      storage.setItem(ADMIN_SESSION_STORAGE_KEY, token)
+    } else {
+      storage.removeItem(ADMIN_SESSION_STORAGE_KEY)
+    }
+  } catch (e) {
+    // ignore localStorage errors in unsupported environments
+  }
+}
+
 function buildLoginRedirectPath() {
   if (typeof window === 'undefined') {
     return '/login'
@@ -67,9 +92,14 @@ function buildLoginRedirectPath() {
 
 apiClient.interceptors.request.use((config) => {
   const token = getOperatorToken()
+  const adminSession = getAdminSessionToken()
   if (token) {
     config.headers = config.headers || {}
     config.headers['X-Operator-Token'] = token
+  }
+  if (adminSession) {
+    config.headers = config.headers || {}
+    config.headers['X-Admin-Session'] = adminSession
   }
   return config
 })
@@ -87,8 +117,13 @@ apiClient.interceptors.response.use(
       healthVerifier.verify(error)
     }
 
-    if (status === 401 && !requestUrl.includes('/auth/login')) {
+    if (
+      status === 401
+      && !requestUrl.includes('/auth/login')
+      && !requestUrl.includes('/commercial/rbac/login')
+    ) {
       setOperatorToken('')
+      setAdminSessionToken('')
       if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
         window.location.assign(buildLoginRedirectPath())
       }

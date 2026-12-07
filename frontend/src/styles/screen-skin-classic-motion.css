@@ -1,0 +1,611 @@
+/*
+ * Classic Tech Skin — Holographic & Telemetry Motion Layer
+ * Strictly scoped to .dashboard-screen-frame[data-screen-skin='classic']
+ * Zero side effects on 'shaft' skin or admin console routes.
+ * Uses GPU-composited properties (transform, opacity, filter, background-position).
+ */
+
+/* ---------- Layer 1: Ambient Deep-Space Telemetry Breath ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] {
+  position: relative;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic']::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(64% 48% at 50% 18%, rgba(56, 189, 248, 0.08), transparent 68%),
+    radial-gradient(46% 40% at 18% 82%, rgba(59, 130, 246, 0.06), transparent 70%),
+    radial-gradient(44% 38% at 84% 78%, rgba(14, 165, 233, 0.06), transparent 70%);
+  will-change: opacity, transform;
+  animation: classicAmbientBreath 11s ease-in-out infinite alternate;
+}
+
+/* ---------- Layer 2: Top Header Beam & Holographic Title Sheen ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-frame__line {
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-frame__line::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.95), transparent);
+  transform: translateX(-120%);
+  will-change: transform, opacity;
+  animation: classicHeaderBeam 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-frame__title h1 {
+  background: linear-gradient(
+    105deg,
+    #e8f5ff 0%,
+    #ffffff 36%,
+    #7dd3fc 50%,
+    #ffffff 64%,
+    #e8f5ff 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.45));
+  will-change: background-position;
+  animation: classicTitleSheen 7s ease-in-out infinite;
+}
+
+/* ---------- Layer 3: Clock Orbital Ring, Status Radar & Chrono Glow ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-clock-card__ring::before {
+  will-change: transform;
+  animation: classicOrbitCw 14s linear infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-clock-card__top strong {
+  font-family: var(--admin-font-mono, 'JetBrains Mono Variable', 'Cascadia Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  animation: classicChronoGlow 4.5s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-clock-card__status i {
+  position: relative;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-clock-card__status i::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: classicStatusRipple 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* ---------- Layer 4: Staggered Console Entrance Choreography ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--left,
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--center,
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--right,
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-visual-deck .visual-card {
+  animation: classicCardEnter 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--left {
+  animation-delay: 40ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--center {
+  animation-delay: 110ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-column--right {
+  animation-delay: 180ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-visual-deck .visual-card:nth-child(1) {
+  animation-delay: 150ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-visual-deck .visual-card:nth-child(2) {
+  animation-delay: 220ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-visual-deck .visual-card:nth-child(3) {
+  animation-delay: 290ms;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-visual-deck .visual-card:nth-child(4) {
+  animation-delay: 360ms;
+}
+
+/* ---------- Layer 5: TechPanel Top Filament Glide & Hover Luminance ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .tech-panel {
+  transition:
+    border-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .tech-panel:hover {
+  border-color: rgba(96, 185, 255, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, 0.16),
+    0 12px 32px rgba(2, 12, 27, 0.42),
+    0 0 22px rgba(56, 189, 248, 0.12);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .tech-panel__header {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .tech-panel__header::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.85), transparent);
+  transform: translateX(-120%);
+  will-change: transform, opacity;
+  animation: classicEdgeGlide 7.2s ease-in-out infinite;
+}
+
+/* ---------- Layer 6: Main Video Scanline & Empty Viewport Twin Radar ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .main-video {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .main-video::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.04) 45%,
+    rgba(125, 211, 252, 0.24) 94%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: classicViewportScan 6.5s linear infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video {
+  position: relative;
+  overflow: hidden;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video::before,
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.75);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: classicRadarRipple 4.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video::after {
+  animation-delay: 2.2s;
+  border-color: rgba(125, 211, 252, 0.26);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video .el-icon {
+  transition:
+    transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .empty-video:hover .el-icon {
+  transform: scale(1.1);
+  filter: drop-shadow(0 0 16px rgba(56, 189, 248, 0.65));
+}
+
+/* ---------- Layer 7: Bottom Visual Telemetry Cards & Mini Charts ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card {
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(125, 211, 252, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, 0.18),
+    0 12px 28px rgba(4, 15, 34, 0.48),
+    0 0 20px rgba(56, 189, 248, 0.14);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card__scan {
+  will-change: transform, opacity;
+  animation: classicGlassSweep 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card--alarm .visual-card__scan {
+  animation-delay: 0s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card--loop .visual-card__scan {
+  animation-delay: 1.5s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card--access .visual-card__scan {
+  animation-delay: 3s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-card--flow .visual-card__scan {
+  animation-delay: 4.5s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline__line {
+  will-change: filter;
+  animation: classicSparkLineGlow 3.6s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: classicSparkDotPulse 2.8s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline circle:nth-of-type(2) {
+  animation-delay: 0.35s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline circle:nth-of-type(3) {
+  animation-delay: 0.7s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline circle:nth-of-type(4) {
+  animation-delay: 1.05s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-sparkline circle:nth-of-type(5) {
+  animation-delay: 1.4s;
+}
+
+/* Preserve existing ::before (conic arc) and ::after (inner disc) on .visual-ring */
+.dashboard-screen-frame[data-screen-skin='classic'] .visual-ring {
+  animation: classicRingAura 4.2s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .channel-slots i {
+  will-change: opacity, transform;
+  animation: classicSlotWave 3.2s ease-in-out infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .channel-slots i:nth-child(2n) {
+  animation-delay: 0.45s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .channel-slots i:nth-child(3n) {
+  animation-delay: 0.9s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .flow-bars {
+  transform-origin: bottom center;
+  will-change: opacity, transform;
+  animation: classicFlowBreath 3.8s ease-in-out infinite;
+}
+
+/* ---------- Layer 8: MetricTile Telemetry Sheen & Crisp Controls ---------- */
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 20%, rgba(186, 230, 253, 0.14) 50%, transparent 80%);
+  transform: translateX(-150%) skewX(-18deg);
+  will-change: transform, opacity;
+  animation: classicMetricSheen 8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile:nth-child(2)::after {
+  animation-delay: 1.6s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile:nth-child(3)::after {
+  animation-delay: 3.2s;
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(125, 211, 252, 0.46);
+  box-shadow: 0 8px 20px rgba(3, 15, 34, 0.38);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .metric-tile__value {
+  font-family: var(--admin-font-mono, 'JetBrains Mono Variable', 'Cascadia Mono', monospace);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-command-strip button,
+.dashboard-screen-frame[data-screen-skin='classic'] .split-mode-button,
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-tabs button {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-command-strip button:hover,
+.dashboard-screen-frame[data-screen-skin='classic'] .split-mode-button:hover,
+.dashboard-screen-frame[data-screen-skin='classic'] .screen-tabs button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.2);
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes classicAmbientBreath {
+  0% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes classicHeaderBeam {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(340%);
+    opacity: 0;
+  }
+}
+
+@keyframes classicTitleSheen {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes classicOrbitCw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes classicChronoGlow {
+  0%,
+  100% {
+    text-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+  }
+  50% {
+    text-shadow: 0 0 18px rgba(125, 211, 252, 0.55);
+  }
+}
+
+@keyframes classicStatusRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes classicCardEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes classicEdgeGlide {
+  0%,
+  20% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  75% {
+    transform: translateX(320%);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(320%);
+    opacity: 0;
+  }
+}
+
+@keyframes classicViewportScan {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(560px);
+    opacity: 0;
+  }
+}
+
+@keyframes classicRadarRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.72);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes classicGlassSweep {
+  0%,
+  45% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  55% {
+    opacity: 0.55;
+  }
+  82% {
+    transform: translateX(360%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(360%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes classicSparkLineGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(125, 211, 252, 0.85));
+  }
+}
+
+@keyframes classicSparkDotPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 1;
+  }
+}
+
+@keyframes classicRingAura {
+  0%,
+  100% {
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.36);
+  }
+}
+
+@keyframes classicSlotWave {
+  0%,
+  100% {
+    opacity: 0.52;
+    transform: scaleY(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.06);
+  }
+}
+
+@keyframes classicFlowBreath {
+  0%,
+  100% {
+    opacity: 0.84;
+    transform: scaleY(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.03);
+  }
+}
+
+@keyframes classicMetricSheen {
+  0%,
+  55% {
+    transform: translateX(-150%) skewX(-18deg);
+    opacity: 0;
+  }
+  68% {
+    opacity: 0.85;
+  }
+  92% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* ---------- Layer 9: Accessibility — Reduced Motion Support ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-screen-frame[data-screen-skin='classic']::after,
+  .dashboard-screen-frame[data-screen-skin='classic'] * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .dashboard-screen-frame[data-screen-skin='classic'] *::before,
+  .dashboard-screen-frame[data-screen-skin='classic'] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -16,7 +16,8 @@
       </section>
       <template v-if="project">
         <nav class="staff-tabs" aria-label="手机端导航" :style="{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }"><button v-for="t in tabs" :key="t.id" :class="{ selected: tab === t.id }" @click="changeTab(t.id)">{{ t.label }}</button></nav>
-        <section v-if="detail" class="staff-card detail-card">
+        <Transition name="panel-swap" mode="out-in">
+          <section v-if="detail" :key="`detail:${detail.id}`" class="staff-card detail-card">
           <button class="quiet back" @click="detail = null">← 返回列表</button>
           <div class="staff-row"><span class="staff-tag">{{ alarmLabels[detail.alarm_type] || '异常报警' }}</span><span>{{ caseLabels[detail.case_state] }}</span></div>
           <p class="staff-priority" :class="`priority-${detail.priority}`">{{ detail.priority_label }}</p>
@@ -41,14 +42,15 @@
           <form v-if="actions.length" class="staff-actions" @submit.prevent="act(actions[0])"><label v-if="['resolve', 'close'].includes(actions[0])">{{ actions[0] === 'close' ? '复核意见' : '处理结果' }}<textarea v-model="note" required maxlength="2000" rows="3" /></label><button :disabled="busy">{{ busy ? '提交中…' : actionLabels[actions[0]] }}</button></form>
           <p v-else class="staff-muted">{{ project.role === 'viewer' ? '当前账号可查看报警。' : detail.case_state === 'resolved' ? '等待项目主管复核。' : detail.case_state === 'closed' ? '此报警已完成处置。' : '请由接单人员或项目主管继续处理。' }}</p>
         </section>
-        <template v-else>
+          <div v-else :key="`tab:${tab}`" class="staff-tab-pane">
           <div v-if="tab !== 'followups'" class="staff-summary"><div><b>{{ counts.pending || 0 }}</b><span>待接单</span></div><div><b>{{ counts.handling || 0 }}</b><span>处理中</span></div><div><b>{{ counts.resolved || 0 }}</b><span>待复核</span></div></div>
           <div v-if="tab !== 'followups'" class="staff-row staff-filter"><label v-if="['alarms', 'mine'].includes(tab)">状态<select v-model="filter" @change="changeFilter"><option value="">全部</option><option value="pending">待接单</option><option value="handling">处理中</option><option value="resolved">待复核</option><option value="closed">已关闭</option></select></label><span>{{ updatedAt ? `更新于 ${updatedAt}` : '正在读取…' }}</span><button class="quiet" :disabled="loading" @click="reload()">刷新</button></div>
-          <template v-if="['alarms', 'mine'].includes(tab)"><button v-for="item in alarms" :key="item.id" class="staff-card alarm-row" @click="openAlarm(item.id)"><div class="staff-row"><span class="staff-tag" :class="{ urgent: item.alarm_type === 'trap' }">{{ item.priority_label }} · {{ alarmLabels[item.alarm_type] || '异常报警' }}</span><span>{{ caseLabels[item.case_state] }}</span></div><h2>{{ item.elevator_name }}</h2><p>{{ item.location }}</p><small>{{ time(item.occurred_at) }}</small></button><p v-if="!alarms.length && !loading" class="staff-empty">{{ tab === 'mine' ? '暂无由您接单的报警' : '暂无符合条件的报警' }}</p><button v-if="nextCursor" class="quiet load-more" :disabled="loading" @click="reload(true)">加载更早记录</button></template>
+          <template v-if="['alarms', 'mine'].includes(tab)"><button v-for="item in alarms" :key="item.id" class="staff-card alarm-row" @click="openAlarm(item.id)"><div class="staff-row"><span class="staff-tag" :class="{ urgent: item.alarm_type === 'trap' || item.alarm_type === 'ebike' }">{{ item.priority_label }} · {{ alarmLabels[item.alarm_type] || '异常报警' }}</span><span>{{ caseLabels[item.case_state] }}</span></div><h2>{{ item.elevator_name }}</h2><p>{{ item.location }}</p><small>{{ time(item.occurred_at) }}</small></button><p v-if="!alarms.length && !loading" class="staff-empty">{{ tab === 'mine' ? '暂无由您接单的报警' : '暂无符合条件的报警' }}</p><button v-if="nextCursor" class="quiet load-more" :disabled="loading" @click="reload(true)">加载更早记录</button></template>
           <template v-if="tab === 'devices'"><article v-for="item in devices" :key="item.id" class="staff-card"><div class="staff-row"><h2>{{ item.name }}</h2><span>{{ stateLabels[item.state] || '状态待核查' }}</span></div><p>{{ item.location || item.building || '未填写位置' }}</p></article><p v-if="!devices.length" class="staff-empty">本项目暂无电梯</p></template>
           <ProjectFollowUps v-if="tab === 'followups' && project.role === 'manager'" :project-id="projectId" @open-alarm="openAlarm" @access-lost="evidenceAccessLost" />
           <template v-if="tab === 'notices'"><button v-for="item in notices" :key="item.id" class="staff-card alarm-row" @click="openAlarm(item.alarm_id)"><h2>{{ item.elevator_name }}</h2><p>{{ notificationLabels[item.status] || '待核查' }}</p><small>{{ item.alarm_status === 'pending' ? '待人工接单' : '已开始处置' }} · {{ notificationKindLabel(item.kind) }} · {{ time(item.occurred_at) }}</small></button><p v-if="!notices.length" class="staff-empty">暂无通知记录</p></template>
-        </template>
+        </div>
+        </Transition>
         <footer class="staff-foot">页面打开时每10秒刷新。锁屏或退出后的提醒需管理员开通企业微信通知。平台接收消息后，仍需人工接单。</footer>
       </template>
     </template>
@@ -175,7 +177,456 @@ onUnmounted(() => { disposed = true; gate.reset(); clearInterval(timer); documen
 </script>
 
 <style scoped>
-.staff-app .staff-tabs button{font-size:14px;padding-inline:2px;white-space:nowrap}
-.staff-receipt{margin:18px 0;padding:15px;background:#edf3f7;border-radius:10px}.staff-receipt h3{font-size:16px;margin:0 0 8px}.staff-receipt button{margin:10px 0}.staff-receipt summary{font-size:13px;cursor:pointer}.staff-priority{font-weight:700;font-size:14px}.priority-p1{color:#ac2f22}.priority-p2{color:#98621a}.priority-p3{color:#246279}
-.staff-app{min-height:100dvh;background:#f2f5f8;color:#182d40;padding:22px 18px 32px;max-width:780px;margin:auto;font:15px/1.6 system-ui,sans-serif;box-sizing:border-box}.staff-top,.staff-row,.staff-identity{display:flex;align-items:center;justify-content:space-between;gap:12px}.staff-top{margin-bottom:22px}.staff-top small{color:#526b81;letter-spacing:2px}.staff-app h1{font-size:25px;margin:4px 0}.staff-app h2{font-size:18px;margin:10px 0 4px}.staff-app p{margin:6px 0}.staff-app button,.staff-app input,.staff-app select,.staff-app textarea{font:inherit;box-sizing:border-box}.staff-app button{border:0;border-radius:10px;padding:11px 18px;background:#08687c;color:white;cursor:pointer}.staff-app button:disabled{opacity:.5;cursor:wait}.staff-app .quiet{background:#e6edf3;color:#25465e;padding:7px 12px}.staff-app label{display:block;font-size:14px}.staff-app input,.staff-app select,.staff-app textarea{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #b9c8d3;border-radius:9px;background:white;color:#182d40}.staff-card{display:block;width:100%;background:#fff!important;border:1px solid #dce5ec!important;border-radius:15px!important;padding:18px!important;margin:12px 0;color:#182d40!important;text-align:left;box-shadow:0 4px 18px #122f4505}.login-card label{margin:18px 0}.login-card button{width:100%;margin-top:10px}.staff-error{background:#fff0ed;color:#a0291b;padding:12px;border-radius:10px;overflow-wrap:anywhere}.staff-identity{margin-bottom:12px}.staff-identity span,.staff-muted,.staff-foot,.staff-filter span{font-size:12px;color:#62768a}.staff-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:18px 0}.staff-tabs button{background:transparent;color:#526b81;padding:10px 4px}.staff-tabs button.selected{background:#08687c;color:white}.staff-summary{display:grid;grid-template-columns:repeat(3,1fr);background:#e3edf2;border-radius:14px;padding:14px}.staff-summary div{text-align:center}.staff-summary b,.staff-summary span{display:block}.staff-summary b{font-size:27px}.staff-summary span{font-size:12px;color:#526b81}.staff-filter{margin:15px 0}.staff-filter label{min-width:104px}.staff-filter select{padding:5px}.staff-tag{background:#e6f3f4;color:#176176;font-size:12px;padding:3px 9px;border-radius:5px}.staff-tag.urgent{background:#ffebe6;color:#ad371c}.alarm-row small{color:#64788b}.alarm-row .staff-row>span:last-child{font-size:12px}.staff-evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:15px 0}.staff-evidence img{width:100%;border-radius:8px;aspect-ratio:4/3;object-fit:contain;background:#eef2f4}.staff-app video{width:100%;border-radius:10px}.staff-timeline{padding-left:22px;margin:24px 0}.staff-timeline li{padding:0 0 15px 5px}.staff-timeline small{display:block;color:#718193}.staff-timeline strong{font-size:14px}.staff-actions button{width:100%;margin-top:12px}.staff-foot{margin-top:24px;padding:12px 0;border-top:1px solid #dce5ec}.staff-empty{text-align:center;padding:32px 0;color:#687c8d}.load-more{width:100%}.back{margin-bottom:16px}@media(min-width:600px){.staff-app{padding:30px 40px}.staff-evidence{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.staff-app {
+  min-height: 100dvh;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 4px),
+    var(--admin-bg);
+  color: var(--admin-text);
+  padding: 20px 16px 36px;
+  max-width: 780px;
+  margin: 0 auto;
+  font: 15px/1.6 var(--admin-font-display);
+  box-sizing: border-box;
+}
+
+.staff-top,
+.staff-row,
+.staff-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.staff-top {
+  position: relative;
+  margin-bottom: 20px;
+  padding: 14px 16px 18px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--admin-shadow-sm);
+}
+
+.staff-top::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--admin-hazard);
+}
+
+.staff-top small {
+  display: block;
+  font-family: var(--admin-font-led);
+  font-size: 11px;
+  color: var(--admin-accent);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.staff-app h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 4px 0 0;
+  color: var(--admin-text);
+  letter-spacing: 0.02em;
+}
+
+.staff-app h2 {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 10px 0 4px;
+  color: var(--admin-text);
+}
+
+.staff-app p {
+  margin: 6px 0;
+  color: var(--admin-text-soft);
+}
+
+.staff-app button,
+.staff-app input,
+.staff-app select,
+.staff-app textarea {
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.staff-app button {
+  border: 1px solid var(--admin-accent);
+  border-radius: var(--radius-base);
+  padding: 10px 16px;
+  background: var(--admin-accent);
+  color: var(--admin-accent-contrast);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--duration-fast), border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.staff-app button:hover:not(:disabled) {
+  background: var(--admin-accent-hover);
+  box-shadow: var(--admin-amber-glow);
+}
+
+.staff-app button:disabled {
+  opacity: 0.48;
+  cursor: wait;
+}
+
+.staff-app .quiet {
+  background: linear-gradient(180deg, var(--admin-surface-raised), var(--admin-surface));
+  color: var(--admin-text-soft);
+  border: 1px solid var(--admin-line-strong);
+  font-weight: 600;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.staff-app .quiet:hover:not(:disabled) {
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+  background: var(--admin-surface-raised);
+  box-shadow: none;
+}
+
+.staff-app label {
+  display: block;
+  font-size: 13px;
+  color: var(--admin-text-soft);
+}
+
+.staff-app input,
+.staff-app select,
+.staff-app textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-inset);
+  color: var(--admin-text);
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+.staff-app input:focus,
+.staff-app select:focus,
+.staff-app textarea:focus {
+  outline: none;
+  border-color: var(--admin-accent);
+  box-shadow: var(--admin-shadow-glow);
+}
+
+.staff-card {
+  display: block;
+  width: 100%;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  margin: 12px 0;
+  color: var(--admin-text);
+  text-align: left;
+  box-shadow: var(--admin-shadow-sm);
+  font-weight: 400;
+}
+
+.staff-app button.staff-card {
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border: 1px solid var(--admin-line);
+  font-weight: 400;
+  text-align: left;
+  padding: 16px 18px;
+}
+
+.staff-app button.staff-card:hover:not(:disabled) {
+  border-color: var(--admin-accent);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-sm);
+}
+
+.login-card,
+.detail-card {
+  border-top: 3px solid var(--admin-accent);
+}
+
+.login-card label {
+  margin: 16px 0;
+}
+
+.login-card button {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.staff-error {
+  background: var(--admin-red-soft);
+  color: var(--admin-red);
+  border: 1px solid var(--admin-red);
+  border-left: 4px solid var(--admin-red);
+  padding: 12px 14px;
+  border-radius: var(--radius-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.staff-identity {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-base);
+}
+
+.staff-identity span,
+.staff-muted,
+.staff-foot,
+.staff-filter span {
+  font-size: 12px;
+  color: var(--admin-muted);
+}
+
+.staff-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 16px 0;
+  padding: 5px;
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+}
+
+.staff-app .staff-tabs button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 4px;
+  padding-inline: 2px;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.staff-app .staff-tabs button:hover:not(:disabled) {
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
+  box-shadow: none;
+}
+
+.staff-app .staff-tabs button.selected {
+  background: var(--admin-accent-soft);
+  border-color: var(--admin-accent);
+  color: var(--admin-accent);
+  box-shadow: var(--admin-amber-glow);
+}
+
+.staff-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  padding: 14px 10px;
+}
+
+.staff-summary div {
+  text-align: center;
+}
+
+.staff-summary b,
+.staff-summary span {
+  display: block;
+}
+
+.staff-summary b {
+  font-family: var(--admin-font-led);
+  font-size: 28px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-accent);
+}
+
+.staff-summary span {
+  font-size: 12px;
+  color: var(--admin-muted);
+  margin-top: 2px;
+}
+
+.staff-filter {
+  margin: 14px 0;
+}
+
+.staff-filter label {
+  min-width: 104px;
+}
+
+.staff-filter select {
+  padding: 7px 9px;
+}
+
+.staff-tag {
+  background: var(--admin-accent-soft);
+  border: 1px solid var(--admin-accent);
+  color: var(--admin-accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+}
+
+.staff-tag.urgent {
+  background: var(--admin-red-soft);
+  border-color: var(--admin-red);
+  color: var(--admin-red);
+}
+
+.staff-priority {
+  font-weight: 700;
+  font-size: 14px;
+  font-family: var(--admin-font-led);
+  letter-spacing: 0.04em;
+}
+
+.priority-p1 {
+  color: var(--admin-red);
+}
+
+.priority-p2 {
+  color: var(--admin-amber);
+}
+
+.priority-p3 {
+  color: var(--admin-blue);
+}
+
+.staff-receipt {
+  margin: 16px 0;
+  padding: 14px 16px;
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line);
+  border-left: 3px solid var(--admin-accent);
+  border-radius: var(--radius-base);
+}
+
+.staff-receipt h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+  color: var(--admin-text);
+}
+
+.staff-receipt button {
+  margin: 10px 0;
+}
+
+.staff-receipt summary {
+  font-size: 13px;
+  color: var(--admin-accent);
+  cursor: pointer;
+}
+
+.alarm-row small {
+  color: var(--admin-muted);
+}
+
+.alarm-row .staff-row > span:last-child {
+  font-size: 12px;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.staff-evidence img {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line-soft);
+}
+
+.staff-app video {
+  width: 100%;
+  border-radius: var(--radius-base);
+  border: 1px solid var(--admin-line);
+  background: var(--admin-bg);
+}
+
+.staff-timeline {
+  padding-left: 20px;
+  margin: 20px 0;
+  border-left: 2px solid var(--admin-line);
+}
+
+.staff-timeline li {
+  padding: 0 0 14px 6px;
+  color: var(--admin-text-soft);
+}
+
+.staff-timeline small {
+  display: block;
+  color: var(--admin-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-timeline strong {
+  font-size: 14px;
+  color: var(--admin-text);
+}
+
+.staff-actions button {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.staff-foot {
+  margin-top: 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--admin-line-soft);
+}
+
+.staff-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--admin-muted);
+  border: 1px dashed var(--admin-line);
+  border-radius: var(--radius-md);
+}
+
+.load-more {
+  width: 100%;
+}
+
+.staff-tab-pane {
+  display: grid;
+  gap: 12px;
+}
+
+.back {
+  margin-bottom: 14px;
+}
+
+@media (min-width: 600px) {
+  .staff-app {
+    padding: 28px 36px;
+  }
+
+  .staff-evidence {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 </style>

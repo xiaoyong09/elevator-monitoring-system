@@ -683,7 +683,15 @@ class ElevatorMonitor:
                     float(variance),
                 )
             else:
-                door_detection = self.door_detector.detect_state(frame)
+                custom_detect_state = "detect_state" in getattr(self.door_detector, "__dict__", {})
+                if isinstance(self.door_detector, AdaptiveDoorDetector) and not custom_detect_state:
+                    door_detection = self.door_detector.detect_state(
+                        frame,
+                        person_occluding_door=self._is_person_occluding_door(door_roi),
+                        delta_seconds=delta_seconds,
+                    )
+                else:
+                    door_detection = self.door_detector.detect_state(frame)
             door_state = door_detection.state.value
             is_door_open = door_detection.is_open
             door_signal_valid = bool(
@@ -861,6 +869,9 @@ class ElevatorMonitor:
             "close_threshold": door_status.get("close_threshold"),
             "consecutive_open": door_status.get("consecutive_open", 0),
             "consecutive_closed": door_status.get("consecutive_closed", 0),
+            "template_similarity": getattr(door_detection, "template_similarity", None),
+            "occlusion_held": bool(getattr(door_detection, "occlusion_held", False)),
+            "closed_reference_configured": bool(door_status.get("closed_reference_configured", False)),
             'hysteresis_band': door_status.get('hysteresis_band'),
             'variance_evidence': door_status.get('variance_evidence'),
             "block_suppressed": door_block_suppressed,
@@ -963,6 +974,55 @@ class ElevatorMonitor:
             reason = "frame_underexposed" if mean <= 12.0 else "frame_bright"
             return {"level": "degraded", "reason": reason, "mean": round(mean, 2), "std": round(std, 2)}
         return {"level": "healthy", "reason": "", "mean": round(mean, 2), "std": round(std, 2)}
+
+    def _is_person_occluding_door(self, door_roi: Optional[ROI]) -> bool:
+        if door_roi is None or door_roi.width <= 0 or door_roi.height <= 0:
+            return False
+        ai = (self._last_occupancy_score or {}).get("ai")
+        if not isinstance(ai, dict):
+            return False
+        if ai_observation_time(ai, self.config.ai_result_max_age_seconds) is None:
+            return False
+        ai_roi = ai.get("roi") or {}
+        offset_x = float(ai_roi.get("x", 0) or 0)
+        offset_y = float(ai_roi.get("y", 0) or 0)
+        person_ids = set(self.ai_vision_detector.config.person_class_ids)
+        confirm_threshold = float(self.config.ai_vision_person_confirm_threshold)
+        door_area = float(max(1, door_roi.width * door_roi.height))
+        dx1, dy1 = float(door_roi.x), float(door_roi.y)
+        dx2, dy2 = dx1 + float(door_roi.width), dy1 + float(door_roi.height)
+
+        for det in ai.get("detections") or []:
+            if not isinstance(det, dict):
+                continue
+            if int(det.get("class_id", -1)) not in person_ids:
+                continue
+            if float(det.get("confidence", 0.0) or 0.0) < confirm_threshold:
+                continue
+            box = det.get("box") or {}
+            px1 = offset_x + float(box.get("x", 0.0) or 0.0)
+            py1 = offset_y + float(box.get("y", 0.0) or 0.0)
+            pw = max(0.0, float(box.get("width", 0.0) or 0.0))
+            ph = max(0.0, float(box.get("height", 0.0) or 0.0))
+            ix1 = max(dx1, px1)
+            iy1 = max(dy1, py1)
+            ix2 = min(dx2, px1 + pw)
+            iy2 = min(dy2, py1 + ph)
+            if ix2 > ix1 and iy2 > iy1:
+                overlap_ratio = ((ix2 - ix1) * (iy2 - iy1)) / door_area
+                if overlap_ratio >= 0.25:
+                    return True
+        return False
+
+    def capture_closed_door_reference(self, frames: List[np.ndarray]) -> Dict[str, Any]:
+        door_roi = self.roi_manager.get_door_roi()
+        if door_roi is not None:
+            next_roi = DoorROI(door_roi.x, door_roi.y, door_roi.width, door_roi.height)
+            if self.door_detector.roi != next_roi:
+                self.door_detector.set_roi(next_roi)
+        if hasattr(self.door_detector, "capture_closed_reference"):
+            return self.door_detector.capture_closed_reference(frames)
+        return {"verified": False, "reason": "unsupported_door_detector"}
 
     def _detect_floor_display_signal(self, frame: np.ndarray, delta_seconds: float) -> Dict[str, Any]:
         floor_display_rois = self.roi_manager.get_rois_by_type("floor_display")
@@ -2113,6 +2173,7 @@ class ElevatorMonitor:
         for frame in frames:
             self.door_detector.detect(frame, calibrate=True)
 
+        self.capture_closed_door_reference(frames)
         self.motion_detector.calibrate(frames)
 
         self.config.door_variance_threshold = self.door_detector.variance_threshold

@@ -1,87 +1,20 @@
 <template>
   <div class="settings">
-    <AdminPageHeader
-      title="系统配置"
-      eyebrow="平台参数"
-      :breadcrumbs="[{ label: '系统管理' }, { label: '系统配置' }]"
-    />
-
-    <section class="settings-command-board">
-      <div class="settings-command-board__summary">
-        <div class="command-hero">
-          <div class="command-copy">
-            <span>配置中心</span>
-            <strong>{{ settingsCommandSummary.title }}</strong>
-            <p>{{ settingsCommandSummary.description }}</p>
-          </div>
-        </div>
-        <div class="command-metrics" aria-label="配置基础指标">
-          <div
-            v-for="item in settingsCommandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-command-board__switches">
-        <div class="board-panel-head">
-          <div class="board-title-row">
-            <span>联动开关</span>
-            <strong>已启用 {{ enabledSwitchCount }}/{{ settingsSwitchItems.length }}</strong>
-          </div>
-        </div>
-        <div class="settings-status-list">
-          <div
-            v-for="item in settingsSwitchItems"
-            :key="item.label"
-            class="settings-status-item"
-            :class="`is-${item.tone}`"
-          >
-            <i class="settings-status-dot" :class="`is-${item.tone}`" />
-            <span>
-              <b>{{ item.label }}</b>
-            </span>
-            <div class="settings-switch-action">
-              <el-switch
-                :model-value="config[item.configKey]"
-                size="small"
-                :aria-label="item.label"
-                @update:model-value="(value) => setSettingsSwitch(item.configKey, value)"
-              />
-              <strong>{{ item.value }}</strong>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-command-board__checks">
-        <div class="board-panel-head">
-          <div class="board-title-row">
-            <span>配置检查</span>
-            <strong>{{ settingsCheckSummaryLabel }}</strong>
-          </div>
-        </div>
-        <div class="settings-status-list">
-          <div
-            v-for="item in settingsCheckItems"
-            :key="item.label"
-            class="settings-status-item"
-            :class="`is-${item.tone}`"
-          >
-            <i class="settings-status-dot" :class="`is-${item.tone}`" />
-            <span>
-              <b>{{ item.label }}</b>
-            </span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-    </section>
+    <AdminPageHeader title="系统配置">
+      <template v-if="deploymentGate.ready && !deploymentGate.blocked" #actions>
+        <span class="settings-gate-pill" title="当前未发现责任人、自动校准、厂商识别三类现场阻断项">
+          <i aria-hidden="true"></i>
+          交付预检通过
+        </span>
+        <el-button
+          size="small"
+          :loading="deploymentReadinessLoading"
+          @click="loadDeploymentReadiness"
+        >
+          重新预检
+        </el-button>
+      </template>
+    </AdminPageHeader>
 
     <section
       v-if="showReleaseBlockerCard"
@@ -90,17 +23,19 @@
     >
       <div class="release-blocker-card__head">
         <div>
-          <span>现场交付门禁</span>
-          <strong>{{ deploymentGate.title }}</strong>
+          <span class="release-blocker-card__eyebrow">现场交付门禁</span>
+          <div class="release-blocker-card__title-row">
+            <strong>{{ deploymentGate.title }}</strong>
+            <el-tag
+              class="release-blocker-status"
+              :type="deploymentGate.blocked ? 'danger' : 'success'"
+              effect="dark"
+            >
+              {{ deploymentGate.statusText }}
+            </el-tag>
+          </div>
           <p>{{ deploymentGate.blockingNotice }}</p>
         </div>
-        <el-tag
-          class="release-blocker-status"
-          :type="deploymentGate.blocked ? 'danger' : 'success'"
-          effect="dark"
-        >
-          {{ deploymentGate.statusText }}
-        </el-tag>
         <div class="release-blocker-actions">
           <el-button
             size="small"
@@ -300,61 +235,104 @@
 
         <el-tab-pane label="公众号推送" name="wechat">
           <el-form :model="config" label-width="160px">
-            <el-alert
+            <section
               v-if="wechatStatus"
-              :title="wechatGuidance.title || (wechatStatus.configured ? '公众号配置已填写' : '公众号配置未完成')"
-              :type="wechatGuidance.level"
-              :closable="false"
-              style="margin-bottom: 16px;"
+              class="wechat-notice-card"
+              :class="`is-${wechatGuidance.level || 'warning'}`"
             >
-              <p>验证：{{ getWechatValidationStatusText(wechatStatus.validation_status) }}</p>
-              <p v-if="wechatGuidance.description">{{ wechatGuidance.description }}</p>
-              <p v-if="wechatStatus.missing_fields?.length">
-                缺失：{{ wechatStatus.missing_fields.map(getWechatFieldText).join('、') }}
+              <div class="wechat-notice-card__head">
+                <div class="wechat-notice-card__title">
+                  <span class="wechat-notice-card__icon" aria-hidden="true">
+                    <CheckCircle2 v-if="wechatGuidance.level === 'success'" :size="16" />
+                    <AlertTriangle v-else :size="16" />
+                  </span>
+                  <strong>{{ wechatGuidance.title || (wechatStatus.configured ? '公众号配置已填写' : '公众号配置未完成') }}</strong>
+                </div>
+                <div class="wechat-notice-card__pills">
+                  <span class="wechat-status-pill">
+                    验证：{{ getWechatValidationStatusText(wechatStatus.validation_status) }}
+                  </span>
+                  <span class="wechat-status-pill">
+                    接收人：{{ wechatStatus.openid_ready_count }}/{{ wechatStatus.assignee_count ?? assigneeStore.assignees.length }}
+                  </span>
+                </div>
+              </div>
+
+              <p v-if="wechatGuidance.description" class="wechat-notice-card__desc">
+                {{ wechatGuidance.description }}
               </p>
-              <p>
-                接收人：{{ wechatStatus.openid_ready_count }}/{{ wechatStatus.assignee_count ?? assigneeStore.assignees.length }}
+
+              <div v-if="wechatStatus.missing_fields?.length" class="wechat-missing-chips">
+                <span class="wechat-missing-chips__label">缺失配置：</span>
+                <span
+                  v-for="field in wechatStatus.missing_fields"
+                  :key="field"
+                  class="wechat-missing-chip"
+                >
+                  {{ getWechatFieldText(field) }}
+                </span>
+              </div>
+
+              <p v-if="wechatStatus.validation_error" class="wechat-notice-card__error">
+                失败：{{ getWechatErrorText(wechatStatus.validation_error) }}
               </p>
-              <p v-if="wechatStatus.validation_error">失败：{{ getWechatErrorText(wechatStatus.validation_error) }}</p>
-              <el-button
-                v-if="!wechatStatus.configured"
-                link
-                type="primary"
-                @click="activeTab = 'wechat'"
+
+              <div
+                v-if="!wechatStatus.configured || (wechatReceiverNotice && wechatReceiverNotice.type !== 'success')"
+                class="wechat-notice-card__actions"
               >
-                补配置
-              </el-button>
-              <el-button
-                v-if="wechatReceiverNotice && wechatReceiverNotice.type !== 'success'"
-                link
-                type="primary"
-                @click="goAssigneeManagement"
-              >
-                责任人
-              </el-button>
-            </el-alert>
-            <el-alert
+                <el-button
+                  v-if="!wechatStatus.configured"
+                  size="small"
+                  type="primary"
+                  @click="activeTab = 'wechat'"
+                >
+                  补配置
+                </el-button>
+                <el-button
+                  v-if="wechatReceiverNotice && wechatReceiverNotice.type !== 'success'"
+                  size="small"
+                  @click="goAssigneeManagement"
+                >
+                  管理责任人
+                </el-button>
+              </div>
+            </section>
+
+            <section
               v-if="wechatReceiverNotice"
-              :title="wechatReceiverNotice.title"
-              :type="wechatReceiverNotice.type"
-              :closable="false"
-              style="margin-bottom: 16px;"
+              class="wechat-notice-card wechat-notice-card--compact"
+              :class="`is-${wechatReceiverNotice.type || 'warning'}`"
             >
-              <p>{{ wechatReceiverNotice.message }}</p>
-              <ul v-if="wechatMissingAssignees.length" class="wechat-missing-list">
-                <li v-for="item in wechatMissingAssignees" :key="item.id">
-                  {{ item.name || '未命名责任人' }}{{ item.phone ? `（${item.phone}）` : '' }}
-                </li>
-              </ul>
+              <div class="wechat-notice-card__compact-body">
+                <span class="wechat-notice-card__icon" aria-hidden="true">
+                  <CheckCircle2 v-if="wechatReceiverNotice.type === 'success'" :size="16" />
+                  <AlertTriangle v-else :size="16" />
+                </span>
+                <div class="wechat-notice-card__compact-text">
+                  <strong>{{ wechatReceiverNotice.title }}</strong>
+                  <p>{{ wechatReceiverNotice.message }}</p>
+                  <div v-if="wechatMissingAssignees.length" class="wechat-missing-chips">
+                    <span
+                      v-for="item in wechatMissingAssignees"
+                      :key="item.id"
+                      class="wechat-missing-chip"
+                    >
+                      {{ item.name || '未命名责任人' }}{{ item.phone ? `（${item.phone}）` : '' }}
+                    </span>
+                  </div>
+                </div>
+              </div>
               <el-button
                 v-if="wechatReceiverNotice.type !== 'success'"
-                link
+                size="small"
                 type="primary"
+                plain
                 @click="goAssigneeManagement"
               >
                 补责任人接收标识
               </el-button>
-            </el-alert>
+            </section>
             <el-form-item label="启用公众号推送">
               <el-switch v-model="config.wechat_enabled" />
             </el-form-item>
@@ -659,9 +637,11 @@
         <el-tab-pane label="运行引擎" name="engine">
           <div class="ai-vision-console runtime-engine-console">
             <div class="ai-vision-console__head">
-              <div>
-                <span class="ai-vision-console__eyebrow">运行底座</span>
-                <strong>高性能监控引擎</strong>
+              <div class="ai-vision-console__headline">
+                <div class="ai-vision-console__title-row">
+                  <h3>高性能监控引擎</h3>
+                  <el-tag size="small" :type="rustEngineReadinessType">{{ rustEngineReadinessLabel }}</el-tag>
+                </div>
                 <p>{{ rustEnginePreflightSummary }}</p>
               </div>
               <el-button size="small" type="primary" @click="loadRustEnginePreflight" :loading="rustEnginePreflightLoading">
@@ -675,7 +655,10 @@
                 :key="tile.label"
                 :class="['ai-vision-metric', `is-${tile.tone}`]"
               >
-                <span>{{ tile.label }}</span>
+                <div class="ai-vision-metric__label">
+                  <i class="ai-vision-metric__dot"></i>
+                  <span>{{ tile.label }}</span>
+                </div>
                 <strong>{{ tile.value }}</strong>
                 <small>{{ tile.hint }}</small>
               </div>
@@ -689,11 +672,14 @@
                 </div>
                 <div class="ai-vision-pipeline__track">
                   <div
-                    v-for="step in rustEnginePipelineSteps"
+                    v-for="(step, idx) in rustEnginePipelineSteps"
                     :key="step.label"
                     :class="['ai-vision-pipeline__node', `is-${step.tone}`, { active: step.active }]"
                   >
-                    <i></i>
+                    <div class="ai-vision-pipeline__step-head">
+                      <em>0{{ idx + 1 }}</em>
+                      <i></i>
+                    </div>
                     <strong>{{ step.label }}</strong>
                     <span>{{ step.status }}</span>
                   </div>
@@ -779,18 +765,18 @@
         </el-tab-pane>
 
         <el-tab-pane label="视频人员识别" name="ai">
-          <el-alert
-            :closable="false"
-            :type="config.ai_vision_enabled ? 'info' : 'warning'"
-            show-icon
-            title="疑似困人预警需要启用人体模型，并在监控诊断中确认推理正常。模型关闭、异常或结果过期时，此项预警暂停。"
-            style="margin-bottom: 16px"
-          />
           <div class="ai-vision-console">
             <div class="ai-vision-console__head">
-              <div>
-                <span class="ai-vision-console__eyebrow">部署自检</span>
-                <strong>视频人员识别配置</strong>
+              <div class="ai-vision-console__headline">
+                <div class="ai-vision-console__title-row">
+                  <h3>视频人员识别</h3>
+                  <el-tag
+                    size="small"
+                    :type="config.ai_vision_enabled ? (aiVisionPreflight?.ready ? 'success' : 'warning') : 'info'"
+                  >
+                    {{ aiVisionPreflight?.ready ? '已就绪' : config.ai_vision_enabled ? '未就绪' : '未启用' }}
+                  </el-tag>
+                </div>
                 <p>{{ aiVisionPreflightSummary }}</p>
               </div>
               <el-button size="small" type="primary" @click="loadAIVisionPreflight" :loading="aiVisionPreflightLoading">
@@ -804,7 +790,10 @@
                 :key="tile.label"
                 :class="['ai-vision-metric', `is-${tile.tone}`]"
               >
-                <span>{{ tile.label }}</span>
+                <div class="ai-vision-metric__label">
+                  <i class="ai-vision-metric__dot"></i>
+                  <span>{{ tile.label }}</span>
+                </div>
                 <strong>{{ tile.value }}</strong>
                 <small>{{ tile.hint }}</small>
               </div>
@@ -839,11 +828,14 @@
                 </div>
                 <div class="ai-vision-pipeline__track">
                   <div
-                    v-for="step in aiVisionPipelineSteps"
+                    v-for="(step, idx) in aiVisionPipelineSteps"
                     :key="step.label"
                     :class="['ai-vision-pipeline__node', `is-${step.tone}`, { active: step.active }]"
                   >
-                    <i></i>
+                    <div class="ai-vision-pipeline__step-head">
+                      <em>0{{ idx + 1 }}</em>
+                      <i></i>
+                    </div>
                     <strong>{{ step.label }}</strong>
                     <span>{{ step.status }}</span>
                   </div>
@@ -852,89 +844,123 @@
             </div>
           </div>
 
-          <el-form :model="config" label-width="150px" class="ai-vision-form">
-            <el-form-item label="启用人员识别">
-              <el-switch v-model="config.ai_vision_enabled" />
-            </el-form-item>
-            <el-form-item label="推理后端">
-              <el-select v-model="config.ai_vision_backend" :disabled="!config.ai_vision_enabled">
-                <el-option label="本地模型推理" value="opencv_dnn_onnx" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="DNN 引擎">
-              <el-select
-                v-model="config.ai_vision_dnn_engine"
-                :disabled="!config.ai_vision_enabled || config.ai_vision_backend !== 'opencv_dnn_onnx'"
-              >
-                <el-option label="自动" value="auto" />
-                <el-option label="经典引擎" value="classic" />
-                <el-option label="OpenCV 5 引擎" value="new" />
-                <el-option label="ONNX Runtime" value="ort" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="模型路径">
-              <el-input
-                v-model="config.ai_vision_model_path"
-                :disabled="!config.ai_vision_enabled"
-                placeholder="模型文件路径"
-              />
-            </el-form-item>
-            <el-form-item label="输入尺寸">
-              <el-input-number
-                v-model="config.ai_vision_input_size"
-                :min="160"
-                :max="960"
-                :step="32"
-                :disabled="!config.ai_vision_enabled"
-              />
-            </el-form-item>
-            <el-form-item label="触发方式">
-              <el-select v-model="config.ai_vision_trigger_mode" :disabled="!config.ai_vision_enabled">
-                <el-option label="固定间隔人员检测" value="always" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="复核间隔">
-              <el-input-number
-                v-model="config.ai_vision_min_interval_seconds"
-                :min="0.5"
-                :max="10"
-                :step="0.5"
-                :precision="1"
-                :disabled="!config.ai_vision_enabled"
-              />
-              <span class="form-tip">秒</span>
-            </el-form-item>
-            <el-form-item label="检测置信度">
-              <el-slider
-                v-model="config.ai_vision_confidence_threshold"
-                :min="0.1"
-                :max="0.9"
-                :step="0.05"
-                :disabled="!config.ai_vision_enabled"
-                show-input
-              />
-            </el-form-item>
-            <el-form-item label="重叠抑制阈值">
-              <el-slider
-                v-model="config.ai_vision_nms_threshold"
-                :min="0.1"
-                :max="0.9"
-                :step="0.05"
-                :disabled="!config.ai_vision_enabled"
-                show-input
-              />
-            </el-form-item>
-            <el-form-item label="人员确认阈值">
-              <el-slider
-                v-model="config.ai_vision_person_confirm_threshold"
-                :min="0.1"
-                :max="0.95"
-                :step="0.05"
-                :disabled="!config.ai_vision_enabled"
-                show-input
-              />
-            </el-form-item>
+          <el-form :model="config" label-position="top" class="ai-vision-form">
+            <section class="ai-vision-section">
+              <div class="ai-vision-section__head">
+                <h4>引擎与模型参数</h4>
+                <div class="ai-vision-master-toggle">
+                  <span>启用人员识别</span>
+                  <el-switch v-model="config.ai_vision_enabled" />
+                </div>
+              </div>
+              <div :class="['ai-vision-section__grid', { 'is-muted': !config.ai_vision_enabled }]">
+                <el-form-item label="推理后端">
+                  <el-select v-model="config.ai_vision_backend" :disabled="!config.ai_vision_enabled">
+                    <el-option label="本地模型推理" value="opencv_dnn_onnx" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="DNN 引擎">
+                  <el-select
+                    v-model="config.ai_vision_dnn_engine"
+                    :disabled="!config.ai_vision_enabled || config.ai_vision_backend !== 'opencv_dnn_onnx'"
+                  >
+                    <el-option label="自动" value="auto" />
+                    <el-option label="经典引擎" value="classic" />
+                    <el-option label="OpenCV 5 引擎" value="new" />
+                    <el-option label="ONNX Runtime" value="ort" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="模型路径" class="is-wide">
+                  <el-input
+                    v-model="config.ai_vision_model_path"
+                    :disabled="!config.ai_vision_enabled"
+                    placeholder="模型文件路径"
+                  />
+                </el-form-item>
+                <el-form-item label="输入尺寸">
+                  <div class="ai-vision-input-unit">
+                    <el-input-number
+                      v-model="config.ai_vision_input_size"
+                      :min="160"
+                      :max="960"
+                      :step="32"
+                      :disabled="!config.ai_vision_enabled"
+                    />
+                    <span class="ai-vision-unit">px</span>
+                  </div>
+                </el-form-item>
+                <el-form-item label="触发方式">
+                  <el-select v-model="config.ai_vision_trigger_mode" :disabled="!config.ai_vision_enabled">
+                    <el-option label="固定间隔人员检测" value="always" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="复核间隔">
+                  <div class="ai-vision-input-unit">
+                    <el-input-number
+                      v-model="config.ai_vision_min_interval_seconds"
+                      :min="0.5"
+                      :max="10"
+                      :step="0.5"
+                      :precision="1"
+                      :disabled="!config.ai_vision_enabled"
+                    />
+                    <span class="ai-vision-unit">秒</span>
+                  </div>
+                </el-form-item>
+              </div>
+            </section>
+
+            <section class="ai-vision-section">
+              <div class="ai-vision-section__head">
+                <h4>识别灵敏度阈值</h4>
+                <span v-if="!config.ai_vision_enabled" class="ai-vision-section__meta">仅在启用人员识别后生效</span>
+              </div>
+              <div :class="['ai-vision-thresholds', { 'is-muted': !config.ai_vision_enabled }]">
+                <el-form-item label="检测置信度">
+                  <el-slider
+                    v-model="config.ai_vision_confidence_threshold"
+                    :min="0.1"
+                    :max="0.9"
+                    :step="0.05"
+                    :disabled="!config.ai_vision_enabled"
+                    show-input
+                  />
+                </el-form-item>
+                <el-form-item label="重叠抑制阈值">
+                  <el-slider
+                    v-model="config.ai_vision_nms_threshold"
+                    :min="0.1"
+                    :max="0.9"
+                    :step="0.05"
+                    :disabled="!config.ai_vision_enabled"
+                    show-input
+                  />
+                </el-form-item>
+                <el-form-item label="人员确认阈值">
+                  <el-slider
+                    v-model="config.ai_vision_person_confirm_threshold"
+                    :min="0.1"
+                    :max="0.95"
+                    :step="0.05"
+                    :disabled="!config.ai_vision_enabled"
+                    show-input
+                  />
+                </el-form-item>
+              </div>
+            </section>
           </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane label="备份与热更新" name="hotUpdate">
+          <HotUpdatePanel />
+        </el-tab-pane>
+
+        <el-tab-pane label="商用运维与授权" name="commercialOps">
+          <CommercialOpsPanel />
+        </el-tab-pane>
+
+        <el-tab-pane label="AI 大模型与 MCP" name="aiMcp">
+          <AiMcpPanel />
         </el-tab-pane>
 
         <!-- 关于 -->
@@ -956,7 +982,7 @@
         </el-tab-pane>
       </el-tabs>
 
-      <div class="form-actions">
+      <div v-if="activeTab !== 'hotUpdate' && activeTab !== 'commercialOps' && activeTab !== 'aiMcp' && activeTab !== 'about'" class="form-actions">
         <el-button type="primary" @click="saveConfig" :loading="saving">
           保存配置
         </el-button>
@@ -980,8 +1006,12 @@ import {
   ElTabs,
 } from 'element-plus'
 import { CopyDocument, Download } from '@element-plus/icons-vue'
+import { AlertTriangle, CheckCircle2 } from '@lucide/vue'
 
 import AdminPageHeader from '../components/AdminPageHeader.vue'
+import AiMcpPanel from '../components/AiMcpPanel.vue'
+import HotUpdatePanel from '../components/HotUpdatePanel.vue'
+import CommercialOpsPanel from '../components/CommercialOpsPanel.vue'
 import { apiClient as api, getOperatorToken, setOperatorToken } from '../utils/api'
 import {
   buildDeploymentBlockerFilename,
@@ -1132,6 +1162,9 @@ const settingsTabLabels = {
   detection: '检测阈值',
   engine: '运行引擎',
   ai: '智能视觉复核',
+  hotUpdate: '备份与热更新',
+  commercialOps: '商用运维与授权',
+  aiMcp: 'AI 大模型与 MCP',
   about: '关于',
 }
 const activeTabLabel = computed(() => settingsTabLabels[activeTab.value] || '系统配置')
@@ -1182,9 +1215,7 @@ const selectedVoiceElevator = computed(() => (
 ))
 const releaseBlockerCard = computed(() => deploymentReadiness.value?.release_blocker_card || null)
 const deploymentGate = computed(() => buildDeploymentGate(deploymentReadiness.value))
-const showReleaseBlockerCard = computed(() => (
-  Boolean(releaseBlockerCard.value) || deploymentGate.value.items.length > 0
-))
+const showReleaseBlockerCard = computed(() => Boolean(deploymentGate.value.blocked))
 const releaseBlockerItems = computed(() => (
   deploymentGate.value.items
 ))
@@ -1230,7 +1261,11 @@ const setSettingsSwitch = (key, value) => {
 }
 const enabledSwitchCount = computed(() => settingsSwitchItems.value.filter((item) => item.enabled).length)
 const settingsCheckItems = computed(() => {
-  const tokenReady = !config.auth_enabled || Boolean(operatorTokenInput.value)
+  const tokenReady = (
+    !config.auth_enabled
+    || Boolean(operatorTokenInput.value)
+    || Boolean(authStore.mode?.startsWith('rbac:') && authStore.writeAccess)
+  )
   const wechatReady = Boolean(wechatStatus.value?.configured)
   const voiceReady = Boolean(config.enable_voice)
   const reminderReady = config.work_order_auto_reminder_enabled
@@ -1451,10 +1486,13 @@ function getWechatErrorText(error) {
   return resolveWeChatErrorText(error)
 }
 
+const initialAuthEnabled = ref(false)
+
 const loadConfig = async () => {
   try {
     const { data } = await api.get('/config')
     Object.assign(config, data)
+    initialAuthEnabled.value = Boolean(data?.auth_enabled)
     operatorTokenInput.value = getOperatorToken()
     currentOperatorName.value = getCurrentOperatorName()
   } catch (e) {
@@ -1564,7 +1602,8 @@ const runRustEngineChannelProbe = async (channel) => {
 }
 
 const saveConfig = async () => {
-  if (config.auth_enabled && !operatorTokenInput.value) {
+  const rbacWritable = Boolean(authStore.mode?.startsWith('rbac:') && authStore.writeAccess)
+  if (config.auth_enabled && !operatorTokenInput.value && !(rbacWritable && initialAuthEnabled.value)) {
     ElMessage.error('启用写操作保护前，请先输入本地操作令牌')
     return
   }
@@ -1586,9 +1625,12 @@ const saveConfig = async () => {
     }
     const { data } = await api.put('/config', payload)
     Object.assign(config, data)
-    setOperatorToken(operatorTokenInput.value)
+    initialAuthEnabled.value = Boolean(data?.auth_enabled)
+    if (operatorTokenInput.value || !rbacWritable) {
+      setOperatorToken(operatorTokenInput.value)
+    }
     setCurrentOperatorName(currentOperatorName.value)
-    await authStore.refreshStatus()
+    await authStore.refreshStatus({ force: true })
     ElMessage.success('配置已保存')
     await loadWeChatStatus()
     await loadVoicePreflight()
@@ -1874,10 +1916,10 @@ watch(selectedVoiceElevatorId, () => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe8f4;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 12px 30px rgba(32, 64, 104, 0.05);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .settings-command-board__summary::before,
@@ -1888,7 +1930,7 @@ watch(selectedVoiceElevatorId, () => {
   left: 0;
   width: 3px;
   height: 100%;
-  background: #d6e2f2;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -1910,33 +1952,49 @@ watch(selectedVoiceElevatorId, () => {
   padding: 14px 16px 14px 18px;
 }
 
+.settings-gate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--admin-green) 28%, var(--admin-line));
+  border-radius: 999px;
+  background: var(--admin-green-soft);
+  color: var(--admin-green);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.settings-gate-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--admin-green);
+}
+
 .release-blocker-card {
   display: grid;
   gap: 14px;
   min-width: 0;
   padding: 16px 18px 18px;
   overflow: hidden;
-  border: 1px solid rgba(244, 63, 94, 0.22);
-  border-left: 4px solid #e83f5b;
-  border-radius: 8px;
-  background:
-    linear-gradient(90deg, rgba(255, 244, 246, 0.96), rgba(255, 255, 255, 0.98) 38%),
-    #ffffff;
-  box-shadow: 0 16px 34px rgba(131, 47, 66, 0.06);
+  border: 1px solid color-mix(in srgb, var(--admin-red) 34%, var(--admin-line));
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .release-blocker-card.is-ready {
-  border-color: rgba(20, 184, 166, 0.28);
-  border-left-color: #14b8a6;
-  background:
-    linear-gradient(90deg, rgba(231, 252, 247, 0.9), rgba(255, 255, 255, 0.96) 52%),
-    #ffffff;
+  border-color: color-mix(in srgb, var(--admin-green) 36%, var(--admin-line));
+  background: var(--admin-surface);
 }
 
 .release-blocker-card.is-blocked {
-  border-color: rgba(216, 58, 82, 0.3);
-  border-left-color: #cf243f;
-  box-shadow: 0 18px 38px rgba(151, 34, 57, 0.12);
+  border-color: color-mix(in srgb, var(--admin-red) 45%, var(--admin-line));
+  box-shadow: var(--admin-shadow-md);
 }
 
 .release-blocker-card__head {
@@ -1952,29 +2010,37 @@ watch(selectedVoiceElevatorId, () => {
   min-width: 0;
 }
 
-.release-blocker-card__head span,
+.release-blocker-card__eyebrow,
 .release-blocker-item__summary span {
   display: block;
-  color: #d83a52;
+  color: var(--admin-red);
   font-size: 12px;
   font-weight: 800;
 }
 
-.release-blocker-card.is-ready .release-blocker-card__head span {
-  color: #0b8f7b;
+.release-blocker-card.is-ready .release-blocker-card__eyebrow {
+  color: var(--admin-green);
+}
+
+.release-blocker-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
 }
 
 .release-blocker-card__head strong {
   display: block;
-  margin-top: 4px;
-  color: #10233f;
-  font-size: 20px;
-  line-height: 1.2;
+  margin-top: 0;
+  color: var(--admin-text);
+  font-size: 17px;
+  line-height: 1.25;
 }
 
 .release-blocker-card__head p {
   margin: 5px 0 0;
-  color: #5d6f86;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -2003,10 +2069,10 @@ watch(selectedVoiceElevatorId, () => {
   gap: 10px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid rgba(216, 58, 82, 0.22);
-  border-radius: 7px;
-  color: #8d182d;
-  background: rgba(255, 248, 249, 0.92);
+  border: 1px solid color-mix(in srgb, var(--admin-red) 32%, var(--admin-line));
+  border-radius: var(--radius-md);
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
 }
 
 .release-blocker-lock strong {
@@ -2017,7 +2083,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .release-blocker-lock span {
   min-width: 0;
-  color: #7d3141;
+  color: var(--admin-text-soft);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -2038,28 +2104,29 @@ watch(selectedVoiceElevatorId, () => {
   min-width: 0;
   min-height: 176px;
   padding: 12px;
-  border: 1px solid rgba(244, 63, 94, 0.18);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid color-mix(in srgb, var(--admin-red) 28%, var(--admin-line));
+  border-radius: var(--radius-md);
+  background: var(--admin-surface-raised);
 }
 
 .release-blocker-card.is-blocked .release-blocker-item {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 248, 249, 0.84));
+    linear-gradient(180deg, var(--admin-surface-raised), color-mix(in srgb, var(--admin-red-soft) 45%, var(--admin-surface-raised)));
 }
 
 .release-blocker-item__summary strong {
   display: block;
   margin-top: 3px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 20px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .release-blocker-item__summary small {
   display: block;
   margin-top: 5px;
-  color: #6d7f98;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -2077,12 +2144,13 @@ watch(selectedVoiceElevatorId, () => {
   gap: 2px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid rgba(216, 58, 82, 0.22);
-  border-radius: 6px;
-  color: #10233f;
-  background: rgba(255, 248, 249, 0.9);
+  border: 1px solid color-mix(in srgb, var(--admin-red) 28%, var(--admin-line));
+  border-radius: var(--radius-base);
+  color: var(--admin-text);
+  background: var(--admin-surface);
   text-align: left;
   cursor: pointer;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
 }
 
 .release-blocker-item > .el-button {
@@ -2100,7 +2168,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .release-blocker-item__footer small {
   min-width: 0;
-  color: #7a5160;
+  color: var(--admin-muted);
   font-size: 11px;
   line-height: 1.35;
 }
@@ -2111,7 +2179,8 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .release-blocker-elevators button:hover {
-  border-color: rgba(216, 58, 82, 0.48);
+  border-color: var(--admin-red);
+  background: var(--admin-red-soft);
 }
 
 .release-blocker-elevators span,
@@ -2129,7 +2198,7 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .release-blocker-elevators small {
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 11px;
 }
 
@@ -2149,14 +2218,14 @@ watch(selectedVoiceElevatorId, () => {
 .command-copy span,
 .board-title-row span {
   display: block;
-  color: #2f6fb8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
 
 .command-copy strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   line-height: 1.2;
 }
@@ -2165,7 +2234,7 @@ watch(selectedVoiceElevatorId, () => {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -2189,14 +2258,14 @@ watch(selectedVoiceElevatorId, () => {
   min-height: 48px !important;
   padding: 7px 9px;
   overflow: hidden;
-  border: 1px solid #e3eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric span {
   display: block;
-  color: #4b6382;
+  color: var(--admin-text-soft);
   font-size: 12px;
   font-weight: 800;
 }
@@ -2219,7 +2288,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .command-metric strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.05;
@@ -2232,7 +2301,7 @@ watch(selectedVoiceElevatorId, () => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -2254,7 +2323,7 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 14px;
   line-height: 1.2;
 }
@@ -2282,9 +2351,9 @@ watch(selectedVoiceElevatorId, () => {
   min-width: 0;
   min-height: 34px;
   padding: 5px 8px;
-  border: 1px solid #e5ebf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .settings-command-board__checks .settings-status-item {
@@ -2299,20 +2368,20 @@ watch(selectedVoiceElevatorId, () => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #326dff;
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
 .settings-status-dot.is-green {
-  background: #14b8a6;
+  background: var(--admin-green);
 }
 
 .settings-status-dot.is-amber {
-  background: #d89a22;
+  background: var(--admin-amber);
 }
 
 .settings-status-dot.is-red {
-  background: #e24a5a;
+  background: var(--admin-red);
 }
 
 .settings-status-item span {
@@ -2323,7 +2392,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .settings-status-item b {
   overflow: hidden;
-  color: #1d365c;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.2;
   white-space: nowrap;
@@ -2332,7 +2401,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .settings-status-item small {
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 11px;
   line-height: 1.2;
   white-space: nowrap;
@@ -2340,9 +2409,10 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .settings-status-item strong {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 15px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
   white-space: nowrap;
 }
@@ -2371,9 +2441,9 @@ watch(selectedVoiceElevatorId, () => {
 
 .settings-card {
   overflow: hidden;
-  border-color: #e1e8f2;
-  border-radius: 8px;
-  box-shadow: 0 14px 34px rgba(32, 64, 104, 0.05);
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .settings-card-header {
@@ -2384,7 +2454,7 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .settings-card-header span {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   font-weight: 700;
 }
@@ -2392,7 +2462,7 @@ watch(selectedVoiceElevatorId, () => {
 .settings-card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -2403,13 +2473,13 @@ watch(selectedVoiceElevatorId, () => {
 
 .settings-card :deep(.el-card__header) {
   padding: 10px 14px;
-  background: #ffffff;
+  background: var(--admin-surface-raised);
 }
 
 .settings-tabs :deep(.el-tabs__header) {
   margin-bottom: 16px;
   padding: 0 0 10px;
-  border-bottom: 1px solid #e1e8f2;
+  border-bottom: 1px solid var(--admin-line-soft);
   background: transparent;
 }
 
@@ -2427,16 +2497,16 @@ watch(selectedVoiceElevatorId, () => {
   height: 32px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 5px;
-  color: #50647f;
+  border-radius: var(--radius-sm);
+  color: var(--admin-text-soft);
   font-weight: 700;
   transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
 }
 
 .settings-tabs :deep(.el-tabs__item.is-active) {
-  border-color: #bdd0ee;
-  color: #174ea6;
-  background: #eef4ff;
+  border-color: color-mix(in srgb, var(--admin-accent) 42%, var(--admin-line));
+  color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .settings-tabs :deep(.el-tabs__active-bar) {
@@ -2466,13 +2536,13 @@ watch(selectedVoiceElevatorId, () => {
   margin-bottom: 0;
   padding: 10px 0;
   border: 0;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--admin-line-soft);
   border-radius: 0;
   background: transparent;
 }
 
 .settings-tabs :deep(.el-form-item__label) {
-  color: #344864;
+  color: var(--admin-text-soft);
   font-weight: 700;
 }
 
@@ -2488,7 +2558,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .form-tip {
   margin-left: 15px;
-  color: #6f7f9c;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2497,152 +2567,282 @@ watch(selectedVoiceElevatorId, () => {
   gap: 5px;
   margin: 8px 0 0;
   padding-left: 18px;
-  color: #6f4f10;
+  color: var(--admin-amber);
   line-height: 1.45;
 }
 
-.ai-vision-console {
-  margin-bottom: 18px;
-  padding: 18px;
+.wechat-notice-card {
+  --notice-tone: var(--admin-amber, #d97706);
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 26%, var(--admin-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--notice-tone) 6%, var(--admin-surface));
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.wechat-notice-card.is-info {
+  --notice-tone: var(--admin-blue, #2563eb);
+}
+
+.wechat-notice-card.is-success {
+  --notice-tone: var(--admin-green, #0f9b6e);
+}
+
+.wechat-notice-card.is-error,
+.wechat-notice-card.is-danger {
+  --notice-tone: var(--admin-red, #dc2626);
+}
+
+.wechat-notice-card--compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.wechat-notice-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.wechat-notice-card__title,
+.wechat-notice-card__compact-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wechat-notice-card__compact-body {
+  flex: 1 1 320px;
+  align-items: flex-start;
+}
+
+.wechat-notice-card__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 28%, transparent);
   border-radius: 8px;
-  border: 1px solid #cfe1f7;
-  background:
-    linear-gradient(135deg, rgba(238, 247, 255, 0.95), rgba(255, 255, 255, 0.98) 46%),
-    linear-gradient(90deg, rgba(20, 184, 166, 0.08), transparent 44%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  color: var(--notice-tone);
+  background: color-mix(in srgb, var(--notice-tone) 12%, transparent);
+}
+
+.wechat-notice-card__title strong,
+.wechat-notice-card__compact-text strong {
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.wechat-notice-card__compact-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wechat-notice-card__desc,
+.wechat-notice-card__compact-text p,
+.wechat-notice-card__error {
+  margin: 0;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.wechat-notice-card__error {
+  color: var(--admin-red);
+  font-weight: 500;
+}
+
+.wechat-notice-card__pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wechat-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--admin-line);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  color: var(--admin-text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wechat-missing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wechat-missing-chips__label {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wechat-missing-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 26%, var(--admin-line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--notice-tone) 10%, var(--admin-surface));
+  color: var(--admin-text-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wechat-notice-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-vision-console,
+.runtime-engine-console {
+  margin-bottom: 16px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-xs);
 }
 
 .ai-vision-console__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
 }
 
-.ai-vision-console__eyebrow {
-  display: block;
-  color: #1677ff;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
+.ai-vision-console__headline {
+  min-width: 0;
 }
 
-.ai-vision-console__head strong {
-  display: block;
-  margin-top: 8px;
-  color: #10233f;
-  font-size: 22px;
-  line-height: 1.2;
+.ai-vision-console__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-vision-console__title-row h3 {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
 }
 
 .ai-vision-console__head p {
-  margin: 8px 0 0;
-  color: #5f6f86;
+  margin: 6px 0 0;
+  color: var(--admin-text-soft);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .ai-vision-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  align-content: start;
-  align-items: start;
-  gap: 10px;
+  gap: 1px;
   margin-top: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-line-soft);
+  overflow: hidden;
 }
 
 .ai-vision-metric {
-  position: relative;
+  --metric-tone: var(--admin-blue, #2563eb);
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 5px;
-  min-height: 0;
-  height: 86px;
-  overflow: hidden;
-  padding: 12px 13px 11px;
-  border-radius: 8px;
-  border: 1px solid rgba(66, 133, 217, 0.2);
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: inset 3px 0 0 rgba(22, 119, 255, 0.58);
-}
-
-.ai-vision-metric::after {
-  position: absolute;
-  top: 13px;
-  right: 13px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #1677ff;
-  box-shadow: 0 0 10px rgba(22, 119, 255, 0.55);
-  content: "";
+  grid-template-rows: auto auto 1fr;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--admin-surface);
 }
 
 .ai-vision-metric.is-green {
-  box-shadow: inset 3px 0 0 rgba(20, 184, 166, 0.72);
-}
-
-.ai-vision-metric.is-green::after {
-  background: #14b8a6;
-  box-shadow: 0 0 10px rgba(20, 184, 166, 0.55);
+  --metric-tone: var(--admin-green, #0f9b6e);
 }
 
 .ai-vision-metric.is-warning {
-  box-shadow: inset 3px 0 0 rgba(242, 164, 44, 0.78);
-}
-
-.ai-vision-metric.is-warning::after {
-  background: #f2a42c;
-  box-shadow: 0 0 10px rgba(242, 164, 44, 0.55);
+  --metric-tone: var(--admin-amber, #d97706);
 }
 
 .ai-vision-metric.is-danger {
-  box-shadow: inset 3px 0 0 rgba(244, 63, 94, 0.72);
+  --metric-tone: var(--admin-red, #dc2626);
 }
 
-.ai-vision-metric.is-danger::after {
-  background: #f43f5e;
-  box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);
+.ai-vision-metric__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
-.ai-vision-metric span {
+.ai-vision-metric__dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--metric-tone);
+}
+
+.ai-vision-metric__label span {
   display: block;
-  color: #697b95;
+  overflow: hidden;
+  color: var(--admin-muted);
   font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ai-vision-metric strong {
   display: block;
   overflow: hidden;
-  color: #0f243f;
-  font-size: 20px;
-  line-height: 1.1;
+  color: var(--admin-text);
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .ai-vision-metric small {
   display: block;
-  overflow: hidden;
-  color: #6b7f99;
+  color: var(--admin-text-soft);
   font-size: 12px;
-  line-height: 1.25;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.runtime-engine-console {
-  background:
-    linear-gradient(90deg, rgba(230, 245, 255, 0.95), rgba(255, 255, 255, 0.96) 58%),
-    radial-gradient(circle at 92% 8%, rgba(20, 184, 166, 0.14), transparent 28%),
-    repeating-linear-gradient(135deg, rgba(52, 149, 255, 0.08) 0, rgba(52, 149, 255, 0.08) 1px, transparent 1px, transparent 12px);
+  line-height: 1.4;
 }
 
 .ai-vision-visuals {
   display: grid;
-  grid-template-columns: minmax(300px, 0.78fr) minmax(520px, 1.22fr);
+  grid-template-columns: minmax(280px, 0.78fr) minmax(480px, 1.22fr);
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .ai-vision-load,
@@ -2652,11 +2852,10 @@ watch(selectedVoiceElevatorId, () => {
   min-width: 0;
   padding: 16px;
   overflow: hidden;
-  border: 1px solid rgba(66, 133, 217, 0.2);
-  border-radius: 8px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 251, 255, 0.9));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: var(--admin-surface-raised);
+  box-shadow: none;
 }
 
 .runtime-engine-visuals {
@@ -2670,12 +2869,12 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .runtime-engine-bridge__body div {
-  min-height: 76px;
-  padding: 13px;
-  border: 1px solid rgba(67, 121, 190, 0.18);
+  min-height: 72px;
+  padding: 13px 14px;
+  border: 1px solid var(--admin-line);
+  border-top: 2px solid var(--admin-green);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: inset 3px 0 0 rgba(20, 184, 166, 0.62);
+  background: var(--admin-surface);
 }
 
 .runtime-engine-bridge__body span,
@@ -2685,22 +2884,23 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .runtime-engine-bridge__body span {
-  color: #697b95;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .runtime-engine-bridge__body strong {
-  margin-top: 7px;
-  color: #10233f;
-  font-size: 20px;
-  line-height: 1.1;
+  margin-top: 6px;
+  color: var(--admin-text);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .runtime-engine-bridge__body small {
-  margin-top: 7px;
-  color: #6b7f99;
+  margin-top: 6px;
+  color: var(--admin-text-soft);
   font-size: 12px;
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .runtime-engine-actions {
@@ -2711,16 +2911,16 @@ watch(selectedVoiceElevatorId, () => {
 
 .runtime-engine-actions span {
   padding: 9px 11px;
-  border: 1px dashed rgba(242, 164, 44, 0.45);
+  border: 1px solid color-mix(in srgb, var(--admin-amber) 35%, var(--admin-line));
   border-radius: 8px;
-  color: #8a5b0a;
-  background: rgba(255, 249, 235, 0.9);
+  color: var(--admin-amber);
+  background: var(--admin-amber-soft);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .runtime-engine-channel-panel {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .runtime-engine-channel-list {
@@ -2729,26 +2929,26 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .runtime-engine-channel {
+  --channel-tone: var(--admin-blue, #2563eb);
   display: grid;
   grid-template-columns: minmax(180px, 1.05fr) minmax(140px, 0.62fr) minmax(280px, 1.25fr);
   align-items: center;
   gap: 12px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid rgba(67, 121, 190, 0.2);
+  border: 1px solid var(--admin-line);
   border-radius: 8px;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.9), rgba(243, 249, 255, 0.84)),
-    repeating-linear-gradient(90deg, rgba(22, 119, 255, 0.04) 0, rgba(22, 119, 255, 0.04) 1px, transparent 1px, transparent 18px);
-  box-shadow: inset 3px 0 0 rgba(78, 160, 255, 0.5), 0 10px 22px rgba(28, 77, 134, 0.06);
+  background: var(--admin-surface);
 }
 
 .runtime-engine-channel.is-green {
-  box-shadow: inset 3px 0 0 rgba(20, 184, 166, 0.68), 0 10px 22px rgba(28, 77, 134, 0.06);
+  --channel-tone: var(--admin-green, #0f9b6e);
+  border-color: color-mix(in srgb, var(--channel-tone) 32%, var(--admin-line));
 }
 
 .runtime-engine-channel.is-warning {
-  box-shadow: inset 3px 0 0 rgba(242, 164, 44, 0.72), 0 10px 22px rgba(28, 77, 134, 0.06);
+  --channel-tone: var(--admin-amber, #d97706);
+  border-color: color-mix(in srgb, var(--channel-tone) 34%, var(--admin-line));
 }
 
 .runtime-engine-channel__main,
@@ -2777,30 +2977,30 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .runtime-engine-channel__main strong {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 15px;
   line-height: 1.25;
 }
 
 .runtime-engine-channel__main span {
   margin-top: 6px;
-  color: #6d7f98;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .runtime-engine-channel__state span {
-  color: #6d7f98;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .runtime-engine-channel__state b {
   margin-top: 6px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
 }
 
 .runtime-engine-channel small {
-  color: #51657f;
+  color: var(--admin-text-soft);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -2810,39 +3010,38 @@ watch(selectedVoiceElevatorId, () => {
   max-width: 100%;
   margin-top: 7px;
   padding: 5px 8px;
-  border: 1px solid rgba(67, 121, 190, 0.2);
-  border-radius: 6px;
-  color: #17446f;
-  background: rgba(237, 247, 255, 0.82);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
   font-size: 12px;
   line-height: 1.2;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
 }
 
 .runtime-engine-probe-result.is-green {
-  border-color: rgba(20, 184, 166, 0.35);
-  color: #0b7468;
-  background: rgba(231, 252, 247, 0.88);
+  border-color: color-mix(in srgb, var(--admin-green) 40%, var(--admin-line));
+  color: var(--admin-green);
+  background: var(--admin-green-soft);
 }
 
 .runtime-engine-probe-result.is-warning {
-  border-color: rgba(242, 164, 44, 0.35);
-  color: #8a5b0a;
-  background: rgba(255, 248, 232, 0.9);
+  border-color: color-mix(in srgb, var(--admin-amber) 40%, var(--admin-line));
+  color: var(--admin-amber);
+  background: var(--admin-amber-soft);
 }
 
 .runtime-engine-probe-result.is-danger {
-  border-color: rgba(245, 94, 94, 0.35);
-  color: #a12335;
-  background: rgba(255, 239, 241, 0.9);
+  border-color: color-mix(in srgb, var(--admin-red) 40%, var(--admin-line));
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
 }
 
 .runtime-engine-channel-empty {
   padding: 14px;
-  border: 1px dashed rgba(67, 121, 190, 0.28);
-  border-radius: 8px;
-  color: #6d7f98;
-  background: rgba(255, 255, 255, 0.75);
+  border: 1px dashed var(--admin-line-strong);
+  border-radius: var(--radius-md);
+  color: var(--admin-muted);
+  background: var(--admin-surface);
   font-size: 13px;
 }
 
@@ -2851,17 +3050,17 @@ watch(selectedVoiceElevatorId, () => {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .ai-vision-visual-title span {
-  color: #10233f;
-  font-size: 15px;
-  font-weight: 800;
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .ai-vision-visual-title small {
-  color: #72849d;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2871,63 +3070,55 @@ watch(selectedVoiceElevatorId, () => {
 
 .ai-vision-load__row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  color: #63758e;
+  color: var(--admin-text-soft);
   font-size: 13px;
 }
 
 .ai-vision-load__row strong {
-  color: #10233f;
-  font-size: 18px;
-  line-height: 1;
+  color: var(--admin-text);
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .ai-vision-load__rail {
   position: relative;
-  height: 10px;
-  margin-top: 9px;
+  height: 6px;
+  margin-top: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(11, 31, 61, 0.1);
+  background: color-mix(in srgb, var(--admin-muted) 14%, transparent);
 }
 
 .ai-vision-load__rail i {
-  position: relative;
   display: block;
   height: 100%;
-  min-width: 8px;
-  overflow: hidden;
+  min-width: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4ea0ff, #24c8db);
-  transition: width 0.35s ease;
-}
-
-.ai-vision-load__rail i::after {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  animation: aiVisionFlow 1.8s linear infinite;
-  content: "";
+  background: linear-gradient(90deg, var(--admin-blue), var(--admin-accent));
+  transition: width 0.3s ease;
 }
 
 .ai-vision-load__rail i.is-green {
-  background: linear-gradient(90deg, #14b8a6, #56d678);
+  background: linear-gradient(90deg, #10b981, #34d399);
 }
 
 .ai-vision-load__rail i.is-warning {
-  background: linear-gradient(90deg, #f2a42c, #ffd166);
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
 }
 
 .ai-vision-load__rail i.is-danger {
-  background: linear-gradient(90deg, #f43f5e, #f59e0b);
+  background: linear-gradient(90deg, #ef4444, #f97316);
 }
 
 .ai-vision-load__item small {
   display: block;
-  margin-top: 7px;
-  color: #71839b;
+  margin-top: 6px;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2960,49 +3151,51 @@ watch(selectedVoiceElevatorId, () => {
   }
 }
 
-.ai-vision-pipeline__track::before {
-  position: absolute;
-  top: 24px;
-  right: 5%;
-  left: 5%;
-  height: 2px;
-  background: linear-gradient(90deg, rgba(20, 184, 166, 0.5), rgba(22, 119, 255, 0.42), rgba(242, 164, 44, 0.36));
-  content: "";
-}
-
 .ai-vision-pipeline__node {
-  position: relative;
-  min-height: 98px;
-  padding: 13px 12px 12px;
-  border: 1px solid rgba(67, 121, 190, 0.22);
+  --step-tone: var(--admin-blue, #2563eb);
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid var(--admin-line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 12px 26px rgba(38, 86, 150, 0.08);
+  background: var(--admin-surface);
 }
 
-.ai-vision-pipeline__node i {
+.ai-vision-pipeline__node.is-green {
+  --step-tone: var(--admin-green, #0f9b6e);
+}
+
+.ai-vision-pipeline__node.is-warning {
+  --step-tone: var(--admin-amber, #d97706);
+}
+
+.ai-vision-pipeline__node.active {
+  border-color: color-mix(in srgb, var(--step-tone) 38%, var(--admin-line));
+}
+
+.ai-vision-pipeline__step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-vision-pipeline__step-head em {
+  font-style: normal;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--admin-muted);
+}
+
+.ai-vision-pipeline__step-head i {
   display: block;
-  width: 17px;
-  height: 17px;
-  margin-bottom: 14px;
-  border: 3px solid rgba(255, 255, 255, 0.9);
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #4ea0ff;
-  box-shadow: 0 0 0 4px rgba(78, 160, 255, 0.14);
-}
-
-.ai-vision-pipeline__node.active i {
-  animation: aiVisionPulse 1.8s ease-in-out infinite;
-}
-
-.ai-vision-pipeline__node.is-green i {
-  background: #14b8a6;
-  box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.16);
-}
-
-.ai-vision-pipeline__node.is-warning i {
-  background: #f2a42c;
-  box-shadow: 0 0 0 4px rgba(242, 164, 44, 0.16);
+  background: var(--step-tone);
 }
 
 .ai-vision-pipeline__node strong,
@@ -3012,52 +3205,130 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .ai-vision-pipeline__node strong {
-  color: #10233f;
-  font-size: 14px;
-  line-height: 1.2;
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
 }
 
 .ai-vision-pipeline__node span {
-  margin-top: 7px;
-  color: #72849d;
+  color: var(--admin-muted);
   font-size: 12px;
-  line-height: 1.35;
-}
-
-@keyframes aiVisionFlow {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@keyframes aiVisionPulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-
-  50% {
-    transform: scale(1.12);
-  }
+  line-height: 1.4;
 }
 
 .ai-vision-form {
+  width: 100%;
+  max-width: none !important;
+  display: grid;
+  gap: 14px;
+}
+
+.ai-vision-section {
+  padding: 18px 20px;
+  border: 1px solid var(--admin-line);
+  border-radius: 12px;
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.ai-vision-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--admin-line-soft);
+}
+
+.ai-vision-section__head h4 {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ai-vision-section__meta {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.ai-vision-master-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-vision-master-toggle span {
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-vision-section__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 22px;
+  gap: 16px 20px;
+  transition: opacity 0.2s ease;
+}
+
+.ai-vision-section__grid.is-muted,
+.ai-vision-thresholds.is-muted {
+  opacity: 0.72;
+}
+
+.ai-vision-section__grid .is-wide {
+  grid-column: 1 / -1;
+}
+
+.ai-vision-thresholds {
+  display: grid;
+  gap: 14px;
+  transition: opacity 0.2s ease;
 }
 
 .ai-vision-form :deep(.el-form-item) {
-  margin-bottom: 18px;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: 0;
+  border-bottom: 0;
 }
 
-.ai-vision-form :deep(.el-form-item:nth-child(3)),
-.ai-vision-form :deep(.el-form-item:nth-child(n + 7)) {
-  grid-column: 1 / -1;
+.ai-vision-form :deep(.el-form-item__label) {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ai-vision-form :deep(.el-input),
+.ai-vision-form :deep(.el-select),
+.ai-vision-form :deep(.el-slider) {
+  width: 100%;
+  max-width: none;
+}
+
+.ai-vision-input-unit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.ai-vision-input-unit :deep(.el-input-number) {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+}
+
+.ai-vision-unit {
+  flex: 0 0 auto;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .form-actions {
@@ -3069,8 +3340,9 @@ watch(selectedVoiceElevatorId, () => {
   gap: 10px;
   margin: 14px -14px -14px;
   padding: 10px 14px;
-  border-top: 1px solid #e1e8f2;
-  background: #ffffff;
+  border-top: 1px solid var(--admin-line-soft);
+  background: color-mix(in srgb, var(--admin-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .voice-result-grid {
@@ -3106,7 +3378,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .voice-preset-message-item span {
   padding-top: 7px;
-  color: #4b627d;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 700;
   line-height: 1.35;
@@ -3115,9 +3387,9 @@ watch(selectedVoiceElevatorId, () => {
 .voice-result-state {
   min-width: 0;
   padding: 10px 11px;
-  border: 1px solid #dce8f7;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .voice-result-state span,
@@ -3128,32 +3400,32 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .voice-result-state span {
-  color: #6a7b91;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .voice-result-state strong {
   margin-top: 5px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
   line-height: 1.25;
 }
 
 .voice-result-state.is-local {
-  box-shadow: inset 3px 0 0 rgba(50, 109, 255, 0.5);
+  border-color: color-mix(in srgb, var(--admin-blue) 32%, var(--admin-line));
 }
 
 .voice-result-state.is-camera {
-  box-shadow: inset 3px 0 0 rgba(20, 184, 166, 0.62);
+  border-color: color-mix(in srgb, var(--admin-green) 35%, var(--admin-line));
 }
 
 .voice-result-state.is-blocker {
-  box-shadow: inset 3px 0 0 rgba(242, 164, 44, 0.72);
+  border-color: color-mix(in srgb, var(--admin-amber) 38%, var(--admin-line));
 }
 
 .voice-site-conclusion {
   margin: 8px 0;
-  color: #8a5b0a;
+  color: var(--admin-amber);
   font-weight: 700;
   line-height: 1.55;
 }
@@ -3167,9 +3439,9 @@ watch(selectedVoiceElevatorId, () => {
 .voice-test-log-item {
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid #dce8f7;
-  border-radius: 6px;
-  background: rgba(250, 252, 255, 0.9);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .voice-test-log-main,
@@ -3196,37 +3468,37 @@ watch(selectedVoiceElevatorId, () => {
 .voice-test-log-main small,
 .voice-test-log-detail span,
 .voice-test-log-item > small {
-  color: #6c7f98;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
 .voice-test-log-main strong {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
 }
 
 .voice-test-log-detail {
   margin-top: 7px;
-  color: #4f637f;
+  color: var(--admin-text-soft);
 }
 
 .voice-test-log-item p {
   margin: 7px 0 0;
-  color: #8a5b0a;
+  color: var(--admin-amber);
   font-size: 12px;
   line-height: 1.45;
 }
 
 .voice-test-actions {
   width: 100%;
-  border: 1px dashed #dcdfe6;
-  border-radius: 6px;
+  border: 1px dashed var(--admin-line-strong);
+  border-radius: var(--radius-base);
   padding: 8px 12px;
-  background: #fafafa;
+  background: var(--admin-surface-raised);
 }
 
 .voice-test-action {
-  color: #606266;
+  color: var(--admin-text-soft);
   line-height: 1.8;
 }
 
@@ -3236,18 +3508,19 @@ watch(selectedVoiceElevatorId, () => {
 }
 
 .about-info h3 {
-  color: #409eff;
+  color: var(--admin-accent);
   margin-bottom: 10px;
 }
 
 .about-info p {
-  color: #606266;
+  color: var(--admin-text-soft);
   margin-bottom: 5px;
 }
 
 .about-info h4 {
   text-align: left;
   margin-top: 20px;
+  color: var(--admin-text);
 }
 
 .about-info ul {
@@ -3257,7 +3530,7 @@ watch(selectedVoiceElevatorId, () => {
 
 .about-info li {
   margin-bottom: 8px;
-  color: #606266;
+  color: var(--admin-text-soft);
 }
 
 @media (max-width: 900px) {
@@ -3287,7 +3560,7 @@ watch(selectedVoiceElevatorId, () => {
   .ai-vision-metrics,
   .ai-vision-visuals,
   .runtime-engine-visuals,
-  .ai-vision-form {
+  .ai-vision-section__grid {
     grid-template-columns: 1fr;
   }
 
@@ -3386,10 +3659,6 @@ watch(selectedVoiceElevatorId, () => {
 
   .ai-vision-pipeline__track {
     grid-template-columns: 1fr;
-  }
-
-  .ai-vision-pipeline__track::before {
-    display: none;
   }
 }
 </style>

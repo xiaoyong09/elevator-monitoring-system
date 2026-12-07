@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { apiClient as api, setOperatorToken } from '../utils/api'
+import { apiClient as api, setAdminSessionToken, setOperatorToken } from '../utils/api'
 import {
   getCurrentOperatorName,
   setCurrentOperatorName,
@@ -24,6 +24,9 @@ export const useAuthStore = defineStore('auth', () => {
   const authenticated = ref(false)
   const writeAccess = ref(true)
   const mode = ref('open_write')
+  const role = ref('')
+  const username = ref('')
+  const displayName = ref('')
   const ready = ref(false)
   const loading = ref(false)
   const currentOperatorName = ref(getCurrentOperatorName())
@@ -42,12 +45,21 @@ export const useAuthStore = defineStore('auth', () => {
     authenticated.value = normalized.authenticated
     writeAccess.value = normalized.writeAccess
     mode.value = normalized.mode
+    role.value = String(payload.role || '')
+    username.value = String(payload.username || '')
+    displayName.value = String(payload.display_name || '')
     ready.value = true
     lastStatusRefreshAt = Date.now()
     syncOperatorName()
 
-    if (normalized.authEnabled && !normalized.writeAccess) {
+    if (normalized.authEnabled && !normalized.authenticated) {
       setOperatorToken('')
+      setAdminSessionToken('')
+    } else if (normalized.authEnabled && !normalized.writeAccess) {
+      setOperatorToken('')
+      if (!normalized.mode.startsWith('rbac:')) {
+        setAdminSessionToken('')
+      }
     }
 
     return normalized
@@ -108,16 +120,35 @@ export const useAuthStore = defineStore('auth', () => {
     })
 
     setOperatorToken(normalizedToken)
+    setAdminSessionToken('')
     setCurrentOperatorName(normalizedName)
     currentOperatorName.value = normalizedName
     return applyStatus(data)
   }
 
+  async function loginAccount({ username, password }) {
+    const { data } = await api.post('/commercial/rbac/login', {
+      username: String(username || '').trim(),
+      password: String(password || ''),
+    })
+
+    setOperatorToken('')
+    setAdminSessionToken(data.session_token || '')
+    const actorName = data.account?.display_name || data.account?.username || username
+    setCurrentOperatorName(actorName)
+    currentOperatorName.value = actorName
+    return refreshStatus({ force: true })
+  }
+
   function handleUnauthorized() {
     setOperatorToken('')
+    setAdminSessionToken('')
     authenticated.value = false
     writeAccess.value = !authEnabled.value
     mode.value = authEnabled.value ? 'read_only' : 'open_write'
+    role.value = ''
+    username.value = ''
+    displayName.value = ''
     ready.value = true
     lastStatusRefreshAt = 0
     syncOperatorName()
@@ -139,6 +170,9 @@ export const useAuthStore = defineStore('auth', () => {
     authenticated,
     writeAccess,
     mode,
+    role,
+    username,
+    displayName,
     ready,
     loading,
     currentOperatorName,
@@ -147,6 +181,7 @@ export const useAuthStore = defineStore('auth', () => {
     refreshStatus,
     ensureReady,
     login,
+    loginAccount,
     handleUnauthorized,
     logout,
   }

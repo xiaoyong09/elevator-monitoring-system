@@ -1,65 +1,10 @@
 <template>
   <div class="elevator-config">
-    <el-page-header class="config-page-header" @back="$router.back()" content="参数配置" />
-
-    <section class="config-command-board">
-      <div class="config-command-board__summary">
-        <div class="command-copy">
-          <span>单梯参数</span>
-          <strong>{{ configCommandSummary.title }}</strong>
-        </div>
-        <div class="command-metrics">
-          <div
-            v-for="item in configCommandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="config-command-board__parameters">
-        <div class="board-title-row">
-          <span>阈值概览</span>
-          <strong>{{ configParameterItems.length }} 项</strong>
-        </div>
-        <div class="parameter-list">
-          <div
-            v-for="item in configParameterItems"
-            :key="item.label"
-            class="parameter-item"
-            :class="`is-${item.tone}`"
-          >
-            <div>
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}</strong>
-            </div>
-            <em><i :style="{ width: `${item.percent}%` }"></i></em>
-          </div>
-        </div>
-      </div>
-
-      <div class="config-command-board__checks">
-        <div class="board-title-row">
-          <span>现场就绪</span>
-          <strong>{{ configReadinessItems.length }} 项</strong>
-        </div>
-        <div class="readiness-list">
-          <div
-            v-for="item in configReadinessItems"
-            :key="item.label"
-            class="readiness-item"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-    </section>
+    <AdminPageHeader :title="configCommandSummary.title || '单梯参数配置'">
+      <template #actions>
+        <el-button size="small" @click="$router.back()">返回</el-button>
+      </template>
+    </AdminPageHeader>
 
     <div
       v-if="loadError"
@@ -275,26 +220,37 @@
       <template #header>
         <div class="card-header">
           <span>标定区域配置</span>
-          <el-button-group>
-            <el-button size="small" @click="startDraw('door')" :type="drawingType === 'door' ? 'primary' : ''">
-              绘制门缝区
+          <div class="roi-header-tools">
+            <el-button
+              size="small"
+              type="success"
+              plain
+              :loading="autoDrawingRoi"
+              @click="runAutoRoi"
+            >
+              AI 自动绘制 ROI
             </el-button>
-            <el-button size="small" @click="startDraw('mask')" :type="drawingType === 'mask' ? 'primary' : ''">
-              绘制遮挡区
-            </el-button>
-            <el-button size="small" @click="startDraw('detection')" :type="drawingType === 'detection' ? 'primary' : ''">
-              绘制检测区
-            </el-button>
-            <el-button size="small" @click="startDraw('doorway')" :type="drawingType === 'doorway' ? 'primary' : ''">
-              绘制门槛区
-            </el-button>
-            <el-button size="small" @click="startDraw('floor_display')" :type="drawingType === 'floor_display' ? 'primary' : ''">
-              绘制楼层显示区
-            </el-button>
-            <el-button size="small" @click="startDraw('motion')" :type="drawingType === 'motion' ? 'primary' : ''">
-              绘制运动区
-            </el-button>
-          </el-button-group>
+            <el-button-group>
+              <el-button size="small" @click="startDraw('door')" :type="drawingType === 'door' ? 'primary' : ''">
+                绘制门缝区
+              </el-button>
+              <el-button size="small" @click="startDraw('mask')" :type="drawingType === 'mask' ? 'primary' : ''">
+                绘制遮挡区
+              </el-button>
+              <el-button size="small" @click="startDraw('detection')" :type="drawingType === 'detection' ? 'primary' : ''">
+                绘制检测区
+              </el-button>
+              <el-button size="small" @click="startDraw('doorway')" :type="drawingType === 'doorway' ? 'primary' : ''">
+                绘制门槛区
+              </el-button>
+              <el-button size="small" @click="startDraw('floor_display')" :type="drawingType === 'floor_display' ? 'primary' : ''">
+                绘制楼层显示区
+              </el-button>
+              <el-button size="small" @click="startDraw('motion')" :type="drawingType === 'motion' ? 'primary' : ''">
+                绘制运动区
+              </el-button>
+            </el-button-group>
+          </div>
         </div>
       </template>
 
@@ -491,6 +447,7 @@ import {
   DEFAULT_TRAP_SUSPECT_THRESHOLD,
   TRAP_SUSPECT_THRESHOLD_LIMITS,
 } from '../utils/detectionConfigLimits'
+import AdminPageHeader from '../components/AdminPageHeader.vue'
 import MonitorHealthCard from '../components/MonitorHealthCard.vue'
 import SmokingPanel from '../components/SmokingPanel.vue'
 
@@ -741,6 +698,34 @@ const {
   drawingTypeRef: drawingType,
   getTypeName,
 })
+
+const autoDrawingRoi = ref(false)
+const runAutoRoi = async () => {
+  if (!elevatorId.value || autoDrawingRoi.value) {
+    return
+  }
+  autoDrawingRoi.value = true
+  try {
+    const { data } = await api.post(`/ai/elevators/${elevatorId.value}/auto-roi`, {
+      apply: true,
+      use_llm_vision: true,
+    })
+    if (Array.isArray(data?.rois)) {
+      rois.value = data.rois
+      drawRois()
+    }
+    const sourceLabel = {
+      vision_llm: '视觉大模型识别',
+      opencv_seam_analysis: 'OpenCV 门缝识别',
+      template_offline: '标准离线模板',
+    }[data?.source] || data?.source || '自动识别'
+    ElMessage.success(`AI 已自动绘制并保存 ${data?.rois?.length || 0} 个 ROI（${sourceLabel}）`)
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.detail || 'AI 自动绘制 ROI 失败')
+  } finally {
+    autoDrawingRoi.value = false
+  }
+}
 
 const loadConfig = async () => {
   loadError.value = ''
@@ -1013,13 +998,14 @@ onUnmounted(() => {
 .recognition-grid section {
   min-width: 0;
   padding: 12px;
-  border: 1px solid #e1e8f2;
-  border-radius: 6px;
-  background: #f8fbff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .recognition-title-row,
-.recognition-actions {
+.recognition-actions,
+.roi-header-tools {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1028,7 +1014,7 @@ onUnmounted(() => {
 }
 
 .recognition-title-row > span {
-  color: #263b55;
+  color: var(--admin-text);
   font-weight: 700;
 }
 
@@ -1046,7 +1032,7 @@ onUnmounted(() => {
 .recognition-metrics span,
 .recognition-note {
   display: block;
-  color: #60758d;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1054,13 +1040,14 @@ onUnmounted(() => {
 .recognition-metrics strong {
   display: block;
   margin-top: 3px;
-  color: #20334b;
+  color: var(--admin-text);
   font-size: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 .recognition-config-summary {
   margin: 10px 0;
-  color: #40566f;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -1077,9 +1064,9 @@ onUnmounted(() => {
 
 .config-page-header {
   padding: 10px 14px;
-  border: 1px solid #e1e8f2;
-  border-radius: 6px;
-  background: #ffffff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface);
 }
 
 .config-command-board {
@@ -1096,10 +1083,10 @@ onUnmounted(() => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #e1e8f2;
-  border-radius: 6px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .config-command-board__summary::before,
@@ -1110,7 +1097,7 @@ onUnmounted(() => {
   left: 0;
   width: 3px;
   height: 100%;
-  background: #d6e2f2;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -1137,7 +1124,7 @@ onUnmounted(() => {
 .parameter-item span,
 .readiness-item span {
   display: block;
-  color: #2f6fb8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
@@ -1145,7 +1132,7 @@ onUnmounted(() => {
 .command-copy strong {
   display: block;
   margin-top: 3px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   line-height: 1.2;
 }
@@ -1168,9 +1155,9 @@ onUnmounted(() => {
   min-height: 48px !important;
   overflow: hidden;
   padding: 7px 10px;
-  border: 1px solid #e3eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .readiness-item,
@@ -1178,9 +1165,9 @@ onUnmounted(() => {
   position: relative;
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid #e3eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric::after,
@@ -1191,7 +1178,7 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #326dff;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
@@ -1199,26 +1186,26 @@ onUnmounted(() => {
 .command-metric.is-green::after,
 .readiness-item.is-green::after,
 .parameter-item.is-green i {
-  background: #14b8a6;
+  background: var(--admin-green);
 }
 
 .command-metric.is-amber::after,
 .readiness-item.is-amber::after,
 .parameter-item.is-amber i {
-  background: #d89a22;
+  background: var(--admin-amber);
 }
 
 .command-metric.is-red::after,
 .readiness-item.is-red::after,
 .parameter-item.is-red i {
-  background: #e24a5a;
+  background: var(--admin-red);
 }
 
 .command-metric strong,
 .readiness-item strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.05;
@@ -1231,7 +1218,7 @@ onUnmounted(() => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1246,7 +1233,7 @@ onUnmounted(() => {
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -1273,7 +1260,7 @@ onUnmounted(() => {
 }
 
 .parameter-item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -1284,14 +1271,14 @@ onUnmounted(() => {
   margin-top: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: color-mix(in srgb, var(--admin-muted) 18%, transparent);
 }
 
 .parameter-item i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #326dff, #25c7ff);
+  background: linear-gradient(90deg, var(--admin-blue), var(--admin-accent));
   box-shadow: none;
 }
 
@@ -1301,9 +1288,9 @@ onUnmounted(() => {
 .calibrate-card {
   margin-bottom: 0;
   overflow: hidden;
-  border-color: #e1e8f2;
-  border-radius: 6px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .status-card :deep(.el-card__body),
@@ -1329,7 +1316,7 @@ onUnmounted(() => {
 }
 
 .card-header span {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 16px;
   font-weight: 700;
 }
@@ -1349,19 +1336,19 @@ onUnmounted(() => {
   margin-bottom: 0;
   padding: 10px 0;
   border: 0;
-  border-bottom: 1px solid #edf2f7;
+  border-bottom: 1px solid var(--admin-line-soft);
   border-radius: 0;
   background: transparent;
 }
 
 .config-card :deep(.el-form-item__label) {
-  color: #344864;
+  color: var(--admin-text-soft);
   font-weight: 700;
 }
 
 .form-tip {
   margin-left: 15px;
-  color: #6f7f9c;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1424,14 +1411,15 @@ onUnmounted(() => {
 .roi-list {
   margin-top: 15px;
   padding: 10px;
-  border: 1px solid #dce8f7;
-  border-radius: 6px;
-  background: #f8fbff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .roi-list h4 {
   margin: 0 0 10px;
   font-size: 14px;
+  color: var(--admin-text);
 }
 
 .roi-tag {
@@ -1452,14 +1440,14 @@ onUnmounted(() => {
   justify-items: start;
   gap: 10px;
   padding: 12px;
-  border: 1px solid #e3eaf4;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .calibrate-tip {
   margin: 0;
-  color: #6f7f9c;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1488,7 +1476,7 @@ onUnmounted(() => {
 }
 
 .calibration-change {
-  color: #4f627d;
+  color: var(--admin-text-soft);
 }
 
 .diagnostics-alert {

@@ -208,37 +208,36 @@ function reasonText(reason) {
   min-width: 0;
   overflow: hidden;
   padding: 15px 15px 14px 18px;
-  border: 1px solid #d7e5f7;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
   background:
-    radial-gradient(circle at 92% 8%, rgba(37, 199, 255, 0.14), transparent 26%),
-    linear-gradient(135deg, rgba(50, 109, 255, 0.07), rgba(255, 255, 255, 0.98) 60%),
-    #ffffff;
-  box-shadow: 0 12px 28px rgba(43, 76, 128, 0.08);
+    radial-gradient(circle at 92% 8%, var(--admin-accent-soft), transparent 28%),
+    var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .monitor-health-card::before {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: linear-gradient(180deg, #326dff, #25c7ff, transparent);
+  background: linear-gradient(180deg, var(--admin-accent), var(--admin-blue), transparent);
   content: "";
 }
 
 .monitor-health-card--healthy {
-  border-color: rgba(20, 184, 166, 0.32);
+  border-color: color-mix(in srgb, var(--admin-green) 36%, var(--admin-line));
 }
 
 .monitor-health-card--attention {
-  border-color: rgba(247, 185, 85, 0.42);
+  border-color: color-mix(in srgb, var(--admin-amber) 42%, var(--admin-line));
 }
 
 .monitor-health-card--critical {
-  border-color: rgba(255, 93, 113, 0.42);
+  border-color: color-mix(in srgb, var(--admin-red) 42%, var(--admin-line));
 }
 
 .monitor-health-card--unknown {
-  border-color: #d7e5f7;
+  border-color: var(--admin-line);
 }
 
 .monitor-health-card.compact {
@@ -274,26 +273,26 @@ function reasonText(reason) {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: linear-gradient(90deg, #326dff, #25c7ff);
-  box-shadow: 0 0 14px rgba(37, 199, 255, 0.5);
+  background: var(--admin-accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--admin-accent) 45%, transparent);
 }
 
 .monitor-health-card--healthy .monitor-health-card__signal {
-  background: linear-gradient(90deg, #14b8a6, #20d59b);
+  background: var(--admin-green);
 }
 
 .monitor-health-card--attention .monitor-health-card__signal {
-  background: linear-gradient(90deg, #f7b955, #ffd166);
+  background: var(--admin-amber);
 }
 
 .monitor-health-card--critical .monitor-health-card__signal {
-  background: linear-gradient(90deg, #ff5d71, #f59e0b);
+  background: var(--admin-red);
 }
 
 .monitor-health-card__title {
   overflow: hidden;
   min-width: 0;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 800;
   white-space: nowrap;
@@ -302,7 +301,7 @@ function reasonText(reason) {
 
 .monitor-health-card__summary {
   margin-top: 6px;
-  color: #687a95;
+  color: var(--admin-text-soft);
   font-size: 13px;
   line-height: 1.58;
 }
@@ -317,9 +316,9 @@ function reasonText(reason) {
   position: relative;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid #dce8f7;
-  border-radius: 5px;
-  background: rgba(246, 250, 255, 0.92);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .fact-item::after {
@@ -329,26 +328,26 @@ function reasonText(reason) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: linear-gradient(90deg, #326dff, #25c7ff);
-  box-shadow: 0 0 12px rgba(37, 199, 255, 0.36);
+  background: var(--admin-blue);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--admin-blue) 36%, transparent);
   content: "";
 }
 
 .fact-item.is-green::after {
-  background: linear-gradient(90deg, #14b8a6, #20d59b);
+  background: var(--admin-green);
 }
 
 .fact-item.is-amber::after {
-  background: linear-gradient(90deg, #f7b955, #ffd166);
+  background: var(--admin-amber);
 }
 
 .fact-item.is-red::after {
-  background: linear-gradient(90deg, #ff5d71, #f59e0b);
+  background: var(--admin-red);
 }
 
 .fact-label {
   display: block;
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 800;
 }
@@ -357,9 +356,10 @@ function reasonText(reason) {
   display: block;
   margin-top: 7px;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 18px;
   font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1.08;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -369,7 +369,7 @@ function reasonText(reason) {
   display: block;
   margin-top: 6px;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -383,15 +383,13 @@ function reasonText(reason) {
   display: grid;
   gap: 6px;
   padding: 12px;
-  border: 1px solid #e3ecf8;
-  border-radius: 5px;
-  background:
-    linear-gradient(90deg, rgba(50, 109, 255, 0.04), transparent),
-    #fbfdff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .guidance-title {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 12px;
   font-weight: 800;
 }
@@ -401,7 +399,7 @@ function reasonText(reason) {
   grid-template-columns: 22px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
-  color: #4f627d;
+  color: var(--admin-text-soft);
   line-height: 1.5;
   font-size: 13px;
 }
@@ -410,11 +408,11 @@ function reasonText(reason) {
   display: grid;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
-  color: #ffffff;
+  border-radius: var(--radius-sm);
+  color: var(--admin-accent-contrast);
   font-size: 12px;
   font-weight: 800;
-  background: linear-gradient(135deg, #326dff, #25c7ff);
+  background: var(--admin-accent);
   place-items: center;
 }
 

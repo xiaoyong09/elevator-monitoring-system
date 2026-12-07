@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import preflight from '../../../logs/deployment-preflight.json'
+import preflight from '../../tests/fixtures/deploymentPreflightBlocked'
 import {
   buildDeploymentBlockerFilename,
   buildDeploymentBlockerSummary,

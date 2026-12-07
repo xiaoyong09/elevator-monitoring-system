@@ -18,6 +18,7 @@ export const ALARM_TYPE_FILTER_OPTIONS = [
   { label: '\u56f0\u4eba\u62a5\u8b66', value: 'trap' },
   { label: '\u6321\u95e8\u62a5\u8b66', value: 'door_block' },
   { label: '\u53cd\u590d\u5f00\u5173\u95e8', value: 'door_cycle' },
+  { label: '\u7535\u52a8\u8f66\u5165\u68af', value: 'ebike' },
   { label: '\u8bbe\u5907\u79bb\u7ebf', value: 'offline' },
 ]
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import preflightReport from '../../logs/deployment-preflight.json'
+import preflightReport from './fixtures/deploymentPreflightBlocked'
 import {
   buildDeploymentGate,
   getDeploymentGatePrimaryRoute,

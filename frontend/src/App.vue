@@ -1,25 +1,33 @@
 <template>
-  <Transition :name="rootRouteTransition" mode="out-in">
-    <router-view v-if="isStandaloneRoute" :key="route.fullPath" />
+  <router-view v-slot="{ Component, route: viewRoute }">
+    <Transition :name="rootRouteTransition" mode="out-in" @after-leave="resetWindowScroll">
+      <div
+        v-if="viewRoute.meta?.hideShell === true"
+        :key="`standalone:${viewRoute.path}`"
+        class="standalone-route-shell"
+      >
+        <component :is="Component" />
+      </div>
 
-    <div
-      v-else-if="isScreenRoute"
-      :key="routeShellKey"
-      class="screen-route-shell"
-      :class="{ 'screen-route-shell--booting': screenLaunchActive }"
-    >
-      <router-view />
-    </div>
+      <div
+        v-else-if="viewRoute.meta?.visualMode === 'screen'"
+        :key="`screen:${viewRoute.path}`"
+        class="screen-route-shell"
+        :class="{ 'screen-route-shell--booting': screenLaunchActive }"
+      >
+        <component :is="Component" />
+      </div>
 
-    <el-container
-      v-else
-      :key="routeShellKey"
-      class="admin-shell"
-      :class="{
-        'admin-shell--compact': uiStore.isCompactDensity,
-        'admin-shell--nav-collapsed': uiStore.navigationCollapsed,
-      }"
-    >
+      <el-container
+        v-else
+        key="admin-shell"
+        class="admin-shell"
+        :class="{
+          'admin-shell--compact': uiStore.isCompactDensity,
+          'admin-shell--nav-collapsed': uiStore.navigationCollapsed,
+          'admin-shell--backend-offline': showBackendUnavailableBanner,
+        }"
+      >
     <el-aside :width="sidebarWidth" class="admin-sider">
       <div class="admin-brand">
         <div class="admin-brand__mark">
@@ -35,23 +43,20 @@
         :default-active="activeNavPath"
         class="admin-menu"
       >
-        <template v-for="group in navigationGroups" :key="group.label">
-          <p class="admin-menu__group-label">{{ group.label }}</p>
-          <el-menu-item
-            v-for="item in group.items"
-            :key="item.path"
-            :index="item.path"
-            :title="uiStore.navigationCollapsed ? item.label : undefined"
-            :class="{ 'is-launching': screenLaunchActive && item.path === '/' }"
-            @click="handleNavItemClick(item)"
-          >
-            <component :is="item.icon" class="admin-menu__icon" :size="18" aria-hidden="true" />
-            <span>{{ item.label }}</span>
-            <small v-if="getNavigationBadge(item)" class="admin-menu__badge">
-              {{ getNavigationBadge(item) }}
-            </small>
-          </el-menu-item>
-        </template>
+        <el-menu-item
+          v-for="item in primaryModules"
+          :key="item.path"
+          :index="item.path"
+          :title="uiStore.navigationCollapsed ? item.label : item.hint"
+          :class="{ 'is-launching': screenLaunchActive && item.path === '/' }"
+          @click="handleNavItemClick(item)"
+        >
+          <component :is="item.icon" class="admin-menu__icon" :size="18" aria-hidden="true" />
+          <span>{{ item.label }}</span>
+          <small v-if="getNavigationBadge(item)" class="admin-menu__badge">
+            {{ getNavigationBadge(item) }}
+          </small>
+        </el-menu-item>
       </el-menu>
 
       <div class="admin-sider__footer">
@@ -79,22 +84,32 @@
         </div>
       </div>
       <div class="admin-mobile-nav">
-        <section v-for="group in navigationGroups" :key="group.label" class="admin-mobile-nav__group">
-          <p>{{ group.label }}</p>
+        <section v-for="mod in primaryModules" :key="mod.key" class="admin-mobile-nav__group">
           <button
-            v-for="item in group.items"
-            :key="item.path"
             type="button"
-            :class="{ active: isNavItemActive(item) }"
-            @click="handleMobileNavItemClick(item)"
+            :class="{ active: activeModule?.key === mod.key }"
+            @click="handleMobileNavItemClick(mod)"
           >
-            <component :is="item.icon" :size="19" aria-hidden="true" />
-            <span>{{ item.label }}</span>
-            <small>{{ item.hint }}</small>
-            <i v-if="getNavigationBadge(item)" class="admin-mobile-nav__badge">
-              {{ getNavigationBadge(item) }}
+            <component :is="mod.icon" :size="19" aria-hidden="true" />
+            <span>{{ mod.label }}</span>
+            <small>{{ mod.hint }}</small>
+            <i v-if="getNavigationBadge(mod)" class="admin-mobile-nav__badge">
+              {{ getNavigationBadge(mod) }}
             </i>
           </button>
+          <template v-if="mod.tabs && mod.tabs.length > 1">
+            <button
+              v-for="tab in mod.tabs"
+              :key="tab.path"
+              type="button"
+              :class="{ active: isSubTabActive(tab) }"
+              @click="handleMobileNavItemClick(tab)"
+            >
+              <component :is="tab.icon" :size="16" aria-hidden="true" />
+              <span>{{ tab.label }}</span>
+              <small>{{ tab.hint }}</small>
+            </button>
+          </template>
         </section>
       </div>
     </el-drawer>
@@ -120,24 +135,29 @@
             >
               <el-icon><MenuIcon /></el-icon>
             </button>
-            <div class="admin-header__route">
-              <span class="admin-header__eyebrow">{{ currentRouteHint }}</span>
-              <strong class="admin-header__title">{{ currentRouteTitle }}</strong>
+            <div class="admin-header__crumb">
+              <span>{{ activeModule?.label || '管理后台' }}</span>
+              <template v-if="currentRouteTitle && currentRouteTitle !== activeModule?.label">
+                <i>/</i>
+                <strong>{{ currentRouteTitle }}</strong>
+              </template>
             </div>
             <div class="admin-mobile-title">
-              <span>{{ currentRouteHint }}</span>
+              <span>{{ activeModule?.label || currentRouteHint }}</span>
               <strong>{{ currentRouteTitle }}</strong>
             </div>
           </div>
           <div class="admin-header__right">
-            <StatusPill
-              v-for="status in headerStatusItems"
-              :key="status.key"
-              :tone="status.tone"
-              :label="status.text"
-            />
+            <template v-if="!showBackendUnavailableBanner">
+              <StatusPill
+                v-for="status in headerStatusItems"
+                :key="status.key"
+                :tone="status.tone"
+                :label="status.text"
+              />
+            </template>
             <el-button
-              v-if="authStore.authEnabled && !authStore.writeAccess"
+              v-if="authStore.authEnabled && !authStore.authenticated"
               size="small"
               type="primary"
               @click="goToLogin"
@@ -145,41 +165,23 @@
               登录写入
             </el-button>
             <el-button
-              v-else-if="authStore.authEnabled && authStore.writeAccess"
+              v-else-if="authStore.authEnabled && authStore.authenticated"
               size="small"
               @click="handleLogout"
             >
-              退出写入
+              {{ authStore.writeAccess ? '退出写入' : '退出登录' }}
             </el-button>
-            <button type="button" class="admin-refresh-button" title="刷新数据" @click="refreshData">
+            <button
+              type="button"
+              class="admin-refresh-button"
+              :class="{ 'is-refreshing': refreshing }"
+              :disabled="refreshing"
+              title="刷新数据"
+              @click="refreshData"
+            >
               <RefreshCw />
             </button>
-            <div class="admin-toolbox">
-              <button
-                type="button"
-                class="admin-icon-button"
-                :class="{ active: showQuickSearch }"
-                title="快捷检索"
-                @click="showQuickSearch = !showQuickSearch"
-              >
-                <Search />
-              </button>
-              <button
-                type="button"
-                class="admin-icon-button"
-                :title="uiStore.isCompactDensity ? '舒适密度' : '紧凑密度'"
-                @click="uiStore.toggleContentDensity"
-              >
-                <Rows3 />
-              </button>
-              <button
-                type="button"
-                class="admin-icon-button"
-                title="进入全屏"
-                @click="toggleFullscreen"
-              >
-                <Maximize2 />
-              </button>
+            <div ref="quickSearchRef" class="admin-toolbox">
               <el-dropdown trigger="click" @command="handleThemeCommand">
                 <button
                   type="button"
@@ -217,16 +219,20 @@
               </el-dropdown>
               <button
                 type="button"
-                class="admin-icon-button"
+                class="admin-icon-button admin-icon-button--badge"
                 :class="{ active: pendingAlarmCount > 0 }"
                 title="待处理告警"
                 @click="router.push('/alarms')"
               >
                 <BellDot />
+                <span v-if="pendingAlarmCount > 0" class="admin-icon-button__badge">
+                  {{ pendingAlarmCount > 99 ? '99+' : pendingAlarmCount }}
+                </span>
               </button>
 
               <div v-if="showQuickSearch" class="admin-quick-panel">
                 <el-input
+                  ref="quickInputRef"
                   v-model="quickKeyword"
                   size="small"
                   placeholder="搜索菜单或页面"
@@ -245,6 +251,11 @@
                   </button>
                 </div>
                 <p v-if="quickTargets.length === 0" class="admin-quick-empty">未找到匹配页面</p>
+                <div class="admin-quick-panel__hint">
+                  <span><kbd class="admin-quick-panel__kbd">Ctrl K</kbd> 唤起</span>
+                  <span><kbd class="admin-quick-panel__kbd">Enter</kbd> 跳转</span>
+                  <span><kbd class="admin-quick-panel__kbd">Esc</kbd> 关闭</span>
+                </div>
               </div>
             </div>
           </div>
@@ -260,17 +271,23 @@
             </div>
             <button type="button" @click="refreshData">重新检查</button>
           </div>
-          <div v-if="showWeChatGuidance" class="wechat-guidance-card">
-            <el-alert
-              :title="wechatGuidance.title"
-              :type="wechatGuidance.level"
-              show-icon
-              :closable="false"
-            >
-              <p>{{ wechatGuidance.description }}</p>
-              <el-button type="primary" size="small" @click="openWeChatSettings">去完成公众号配置</el-button>
-            </el-alert>
-          </div>
+          <section
+            v-if="showWeChatGuidance"
+            class="wechat-guidance-card"
+            :class="`is-${wechatGuidance.level || 'warning'}`"
+            role="alert"
+          >
+            <div class="wechat-guidance-card__main">
+              <span class="wechat-guidance-card__icon" aria-hidden="true">
+                <BellDot :size="16" />
+              </span>
+              <div class="wechat-guidance-card__body">
+                <strong>{{ wechatGuidance.title }}</strong>
+                <p v-if="wechatGuidance.description">{{ wechatGuidance.description }}</p>
+              </div>
+            </div>
+            <el-button type="primary" size="small" @click="openWeChatSettings">去完成公众号配置</el-button>
+          </section>
           <div
             v-if="showDeploymentGateBanner"
             class="deployment-gate-banner"
@@ -301,16 +318,47 @@
               </button>
             </div>
           </div>
-          <router-view v-slot="{ Component, route: viewRoute }">
-            <Transition name="admin-page-scan" mode="out-in">
-              <component :is="Component" :key="getAdminViewKey(viewRoute)" />
-            </Transition>
-          </router-view>
+          <nav
+            v-if="activeModuleTabs.length > 1"
+            class="admin-module-tabs"
+            :aria-label="`${activeModule?.label || '模块'}子页面`"
+          >
+            <button
+              v-for="tab in activeModuleTabs"
+              :key="tab.path"
+              type="button"
+              class="admin-module-tabs__item"
+              :class="{ 'is-active': isSubTabActive(tab) }"
+              @click="router.push(tab.path)"
+            >
+              {{ tab.label }}
+            </button>
+          </nav>
+          <Transition name="admin-page-scan" mode="out-in" @after-leave="resetWindowScroll">
+            <component :is="Component" :key="getAdminViewKey(viewRoute)" />
+          </Transition>
         </div>
       </el-main>
     </el-container>
   </el-container>
-  </Transition>
+    </Transition>
+  </router-view>
+
+  <button
+    v-if="!isStandaloneRoute && !isScreenRoute"
+    type="button"
+    class="admin-ai-fab"
+    title="打开 AI 全自动配置助手 (Alt+A)"
+    @click="showAiAssistant = true"
+  >
+    <Sparkles :size="17" />
+    <span>AI 助手</span>
+  </button>
+
+  <AiAssistantDrawer
+    v-if="!isStandaloneRoute && !isScreenRoute"
+    v-model:visible="showAiAssistant"
+  />
 
   <div v-if="screenLaunchActive" class="screen-launch-overlay" aria-hidden="true">
     <div class="screen-launch-overlay__grid"></div>
@@ -330,7 +378,7 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Menu as MenuIcon } from '@element-plus/icons-vue'
 import {
@@ -340,6 +388,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   Maximize2,
+  Minimize2,
   MonitorCog,
   Moon,
   PanelLeftClose,
@@ -350,10 +399,13 @@ import {
   ScrollText,
   Settings,
   Siren,
+  Sparkles,
   Sun,
   UsersRound,
+  Volume2,
 } from '@lucide/vue'
 
+import AiAssistantDrawer from './components/AiAssistantDrawer.vue'
 import AlarmDialog from './components/AlarmDialog.vue'
 import StatusPill from './components/StatusPill.vue'
 import { useAlarmSocket } from './composables/useAlarmSocket'
@@ -392,63 +444,126 @@ const deploymentReadiness = ref(null)
 const deploymentReadinessLoading = ref(false)
 const showQuickSearch = ref(false)
 const showMobileNav = ref(false)
+const showAiAssistant = ref(false)
 const quickKeyword = ref('')
+const quickSearchRef = ref(null)
+const quickInputRef = ref(null)
+const refreshing = ref(false)
+const isFullscreen = ref(typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false)
 const screenLaunchActive = ref(false)
 let screenLaunchTimer = null
 
-const brandAsset = '/assets/generated-icons/brand-shield.png'
+const brandAsset = '/assets/generated-icons/brand-shield.png?v=2'
 
-const navigationGroups = [
+const primaryModules = [
   {
-    label: '监控态势',
-    items: [
-      { path: '/', label: '监控大屏', hint: '实时总览', icon: LayoutDashboard },
-      { path: '/elevators', label: '设备管理', hint: '设备台账', icon: Building2 },
-      { path: '/alarms', label: '告警记录', hint: '告警中心', icon: Siren, badge: 'alarms' },
+    key: 'screen',
+    path: '/',
+    label: '监控大屏',
+    hint: '实时态势总览',
+    icon: LayoutDashboard,
+    tabs: [],
+  },
+  {
+    key: 'elevators',
+    path: '/elevators',
+    label: '电梯与接入',
+    hint: '设备台账与调试',
+    icon: Building2,
+    matchPrefixes: ['/elevators', '/lifecycle', '/voice-lab'],
+    tabs: [
+      { path: '/elevators', label: '电梯台账', hint: '设备档案与视频接入', icon: Building2 },
+      { path: '/lifecycle', label: '生命周期', hint: '全周期维保台账', icon: CalendarClock },
+      { path: '/voice-lab', label: '语音联调', hint: '办公室模拟测试', icon: Volume2 },
     ],
   },
   {
-    label: '运维处置',
-    items: [
-      { path: '/work-orders', label: '工单管理', hint: '处置闭环', icon: ClipboardList },
-      { path: '/lifecycle', label: '生命周期', hint: '全寿命台账', icon: CalendarClock },
-      { path: '/assignees', label: '责任人管理', hint: '接收人档案', icon: UsersRound },
+    key: 'incidents',
+    path: '/alarms',
+    label: '告警与工单',
+    hint: '告警与处置闭环',
+    icon: Siren,
+    badge: 'alarms',
+    matchPrefixes: ['/alarms', '/work-orders'],
+    tabs: [
+      { path: '/alarms', label: '告警记录', hint: '实时与历史告警', icon: Siren },
+      { path: '/work-orders', label: '工单管理', hint: '处置闭环追踪', icon: ClipboardList },
     ],
   },
   {
-    label: '系统管理',
-    items: [
-      { path: '/audit', label: '审计日志', hint: '操作追踪', icon: ScrollText },
+    key: 'people',
+    path: '/project-access',
+    label: '项目与人员',
+    hint: '项目权限与接收人',
+    icon: UsersRound,
+    matchPrefixes: ['/project-access', '/assignees'],
+    tabs: [
       { path: '/project-access', label: '项目与员工', hint: '手机端与通知权限', icon: UsersRound },
-      { path: '/settings', label: '系统配置', hint: '平台参数', icon: Settings },
-      { path: '/voice-lab', label: '语音联调', hint: '办公室模拟测试', icon: Settings },
+      { path: '/assignees', label: '责任人档案', hint: '传统派单接收人', icon: UsersRound },
+    ],
+  },
+  {
+    key: 'system',
+    path: '/settings',
+    label: '系统设置',
+    hint: '平台参数与审计',
+    icon: Settings,
+    matchPrefixes: ['/settings', '/audit'],
+    tabs: [
+      { path: '/settings', label: '系统配置', hint: '平台参数与接入配置', icon: Settings },
+      { path: '/audit', label: '审计日志', hint: '操作追踪记录', icon: ScrollText },
     ],
   },
 ]
 
-const navItems = navigationGroups.flatMap((group) => group.items)
-const sidebarWidth = computed(() => (uiStore.navigationCollapsed ? '72px' : '248px'))
+const navItems = Array.from(
+  new Map(
+    primaryModules
+      .flatMap((mod) => (mod.tabs?.length ? mod.tabs : [mod]))
+      .map((item) => [item.path, item]),
+  ).values(),
+)
+const sidebarWidth = computed(() => (uiStore.navigationCollapsed ? '72px' : '220px'))
+
+const matchesRoutePrefix = (prefix) => {
+  if (!prefix) {
+    return false
+  }
+  if (prefix === '/') {
+    return route.path === '/'
+  }
+  return route.path === prefix || route.path.startsWith(`${prefix}/`)
+}
+
+const activeModule = computed(() => (
+  primaryModules.find((mod) => (
+    mod.path === route.path
+    || (mod.matchPrefixes || []).some((prefix) => matchesRoutePrefix(prefix))
+  )) || primaryModules[1]
+))
 
 const isNavItemActive = (item) => {
   if (!item?.path) {
     return false
   }
-  if (item.path === '/') {
-    return route.path === '/'
-  }
-  return route.path === item.path || route.path.startsWith(`${item.path}/`)
+  return activeModule.value?.path === item.path || matchesRoutePrefix(item.path)
 }
 
-const activeNavPath = computed(() => {
-  const activeItem = navItems
-    .filter((item) => isNavItemActive(item))
-    .sort((left, right) => right.path.length - left.path.length)[0]
+const isSubTabActive = (tab) => {
+  if (!tab?.path) {
+    return false
+  }
+  if (tab.path === '/elevators') {
+    return route.path === '/elevators' || route.path.startsWith('/elevators/')
+  }
+  return matchesRoutePrefix(tab.path)
+}
 
-  return activeItem?.path || route.path
-})
+const activeNavPath = computed(() => activeModule.value?.path || route.path)
+const activeModuleTabs = computed(() => activeModule.value?.tabs || [])
 
 const currentNavItem = computed(() => (
-  navItems.find((item) => item.path === activeNavPath.value) || null
+  navItems.find((item) => isSubTabActive(item)) || activeModule.value || null
 ))
 
 const currentRouteTitle = computed(() => (
@@ -461,15 +576,6 @@ const currentRouteHint = computed(() => (
 
 const isStandaloneRoute = computed(() => route.meta?.hideShell === true)
 const isScreenRoute = computed(() => route.meta?.visualMode === 'screen')
-const routeShellKey = computed(() => {
-  if (isStandaloneRoute.value) {
-    return `standalone:${route.fullPath}`
-  }
-  if (isScreenRoute.value) {
-    return `screen:${route.fullPath}`
-  }
-  return 'admin-shell'
-})
 const getAdminViewKey = (viewRoute = {}) => {
   const matched = Array.isArray(viewRoute.matched) ? viewRoute.matched : []
   const routePath = matched[matched.length - 1]?.path || viewRoute.path || ''
@@ -480,8 +586,13 @@ const getAdminViewKey = (viewRoute = {}) => {
 
   return params ? `${routePath}?${params}` : routePath
 }
+const resetWindowScroll = () => {
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, 0)
+  }
+}
 const rootRouteTransition = computed(() => (
-  screenLaunchActive.value || isScreenRoute.value ? 'screen-warp' : 'route-fade'
+  screenLaunchActive.value ? 'screen-warp' : 'route-fade'
 ))
 const realtimeEnabled = computed(() => !isStandaloneRoute.value)
 const pendingAlarmCount = computed(() => alarmStore.pendingCount)
@@ -553,12 +664,16 @@ const authStatus = computed(() => {
   }
 
   if (authStore.writeAccess) {
+    const actor = authStore.displayName || authStore.currentOperatorName
     return {
       tone: 'green',
-      text: authStore.currentOperatorName
-        ? `可写：${authStore.currentOperatorName}`
-        : '可写模式',
+      text: actor ? `可写：${actor}` : '可写模式',
     }
+  }
+
+  if (authStore.authenticated) {
+    const actor = authStore.displayName || authStore.username || '审计员'
+    return { tone: 'blue', text: `只读：${actor}` }
   }
 
   return { tone: 'amber', text: '只读模式' }
@@ -601,12 +716,21 @@ const headerStatusItems = computed(() => {
 })
 
 const refreshData = async () => {
-  await authStore.refreshStatus().catch(() => null)
-  await Promise.allSettled([
-    elevatorStore.fetchElevators(),
-    alarmStore.fetchAlarms(),
-    loadDeploymentReadiness(),
-  ])
+  if (refreshing.value) {
+    return
+  }
+
+  refreshing.value = true
+  try {
+    await authStore.refreshStatus().catch(() => null)
+    await Promise.allSettled([
+      elevatorStore.fetchElevators(),
+      alarmStore.fetchAlarms(),
+      loadDeploymentReadiness(),
+    ])
+  } finally {
+    refreshing.value = false
+  }
 }
 
 const loadWeChatStatus = async () => {
@@ -634,6 +758,10 @@ const loadDeploymentReadiness = async () => {
   }
 }
 
+const toggleQuickSearch = () => {
+  showQuickSearch.value = !showQuickSearch.value
+}
+
 const openQuickTarget = (target) => {
   if (!target?.path) {
     return
@@ -644,6 +772,51 @@ const openQuickTarget = (target) => {
   quickKeyword.value = ''
   router.push(target.path)
 }
+
+const handleGlobalKeydown = (event) => {
+  if (event.altKey && String(event.key || '').toLowerCase() === 'a') {
+    if (isStandaloneRoute.value || isScreenRoute.value) {
+      return
+    }
+    event.preventDefault()
+    showAiAssistant.value = !showAiAssistant.value
+    return
+  }
+
+  if ((event.ctrlKey || event.metaKey) && String(event.key || '').toLowerCase() === 'k') {
+    if (isStandaloneRoute.value || isScreenRoute.value) {
+      return
+    }
+    event.preventDefault()
+    showQuickSearch.value = !showQuickSearch.value
+    return
+  }
+
+  if (event.key === 'Escape' && showQuickSearch.value) {
+    showQuickSearch.value = false
+  }
+}
+
+const handleDocumentMousedown = (event) => {
+  if (!showQuickSearch.value) {
+    return
+  }
+  if (quickSearchRef.value && !quickSearchRef.value.contains(event.target)) {
+    showQuickSearch.value = false
+  }
+}
+
+const handleFullscreenChange = () => {
+  isFullscreen.value = Boolean(document.fullscreenElement)
+}
+
+watch(showQuickSearch, (visible) => {
+  if (visible) {
+    void nextTick(() => {
+      quickInputRef.value?.focus?.()
+    })
+  }
+})
 
 const handleThemeCommand = (preference) => {
   uiStore.setThemePreference(preference)
@@ -662,7 +835,7 @@ const triggerScreenLaunch = () => {
 
   screenLaunchActive.value = true
   document.documentElement.classList.add('screen-launching')
-  screenLaunchTimer = window.setTimeout(finishScreenLaunch, 980)
+  screenLaunchTimer = window.setTimeout(finishScreenLaunch, 420)
 }
 
 const handleNavItemClick = (item) => {
@@ -768,11 +941,91 @@ watch(realtimeEnabled, (enabled) => {
   deactivateRealtime()
 }, { immediate: true })
 
+onMounted(() => {
+  window.addEventListener('keydown', handleGlobalKeydown)
+  document.addEventListener('mousedown', handleDocumentMousedown)
+  document.addEventListener('fullscreenchange', handleFullscreenChange)
+})
+
 onUnmounted(() => {
   deactivateRealtime()
+  window.removeEventListener('keydown', handleGlobalKeydown)
+  document.removeEventListener('mousedown', handleDocumentMousedown)
+  document.removeEventListener('fullscreenchange', handleFullscreenChange)
   if (screenLaunchTimer) {
     clearTimeout(screenLaunchTimer)
   }
   document.documentElement.classList.remove('screen-launching')
 })
 </script>
+
+<style scoped>
+.wechat-guidance-card {
+  --notice-tone: var(--admin-amber, #d97706);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 26%, var(--admin-line, #e2e8f0));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--notice-tone) 6%, var(--admin-surface, #ffffff));
+  box-shadow: var(--admin-shadow-xs);
+}
+
+.wechat-guidance-card.is-info {
+  --notice-tone: var(--admin-blue, #2563eb);
+}
+
+.wechat-guidance-card.is-success {
+  --notice-tone: var(--admin-green, #0f9b6e);
+}
+
+.wechat-guidance-card.is-error,
+.wechat-guidance-card.is-danger {
+  --notice-tone: var(--admin-red, #dc2626);
+}
+
+.wechat-guidance-card__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.wechat-guidance-card__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 28%, transparent);
+  color: var(--notice-tone);
+  background: color-mix(in srgb, var(--notice-tone) 12%, transparent);
+}
+
+.wechat-guidance-card__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wechat-guidance-card__body strong {
+  color: var(--admin-text);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.wechat-guidance-card__body p {
+  margin: 0;
+  color: var(--admin-text-soft);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+</style>

@@ -1,9 +1,8 @@
 <template>
   <div class="elevator-detail">
     <AdminPageHeader
-      eyebrow="单梯监控"
       :title="getDisplayElevatorName(elevator) || '电梯详情'"
-      :breadcrumbs="[{ label: '监控态势' }, { label: '设备管理', path: '/elevators' }, { label: '设备详情' }]"
+      :subtitle="detailCommandSummary.description"
     >
       <template #actions>
         <el-button size="small" @click="router.back()">返回</el-button>
@@ -13,38 +12,7 @@
       </template>
     </AdminPageHeader>
 
-    <section class="detail-command-board">
-      <div class="detail-command-board__summary">
-        <span>现场状态</span>
-        <strong>{{ detailCommandSummary.title }}</strong>
-        <p>{{ detailCommandSummary.description }}</p>
-      </div>
-
-      <div class="detail-command-board__metrics">
-        <div
-          v-for="item in detailCommandMetrics"
-          :key="item.label"
-          class="detail-command-metric"
-          :class="`is-${item.tone}`"
-        >
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-        </div>
-      </div>
-
-      <div class="detail-command-board__actions">
-        <button
-          v-for="item in detailCommandActions"
-          :key="item.key"
-          type="button"
-          :class="{ primary: item.primary }"
-          @click="handleDetailCommand(item.key)"
-        >
-          <span>{{ item.label }}</span>
-          <small>{{ item.hint }}</small>
-        </button>
-      </div>
-    </section>
+    <AdminStatStrip :items="detailCommandMetrics" />
 
     <el-row class="detail-layout" :gutter="16" v-loading="loading">
       <!-- 视频监控 -->
@@ -369,6 +337,7 @@ import {
 import { useMonitorSession } from '../composables/useMonitorSession'
 import { buildApiUrl, apiClient as api } from '../utils/api'
 import AdminPageHeader from '../components/AdminPageHeader.vue'
+import AdminStatStrip from '../components/AdminStatStrip.vue'
 import MonitorHealthCard from '../components/MonitorHealthCard.vue'
 import {
   buildMonitorDiagnosticsExportPayload,
@@ -1144,10 +1113,10 @@ watch(elevatorId, async () => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe7f2;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .detail-command-board__summary::before,
@@ -1156,7 +1125,7 @@ watch(elevatorId, async () => {
   position: absolute;
   inset: 0 auto 0 0;
   width: 2px;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -1170,14 +1139,14 @@ watch(elevatorId, async () => {
 .detail-command-board__summary span,
 .detail-command-metric span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
 
 .detail-command-board__summary strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
 }
@@ -1186,7 +1155,7 @@ watch(elevatorId, async () => {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -1212,9 +1181,9 @@ watch(elevatorId, async () => {
   height: auto !important;
   overflow: hidden;
   padding: 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .detail-command-metric::after {
@@ -1224,27 +1193,27 @@ watch(elevatorId, async () => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
 
 .detail-command-metric.is-green::after {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .detail-command-metric.is-amber::after {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .detail-command-metric.is-red::after {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .detail-command-metric strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -1255,7 +1224,7 @@ watch(elevatorId, async () => {
 .detail-command-metric small {
   display: block;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1279,23 +1248,23 @@ watch(elevatorId, async () => {
   min-width: 0;
   min-height: 48px;
   padding: 6px 9px;
-  border: 1px solid #dfe7f2;
-  border-radius: 5px;
-  color: #1c3354;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
   cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
 }
 
 .detail-command-board__actions button:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .detail-command-board__actions button.primary {
-  border-color: #2f6fed;
-  color: #ffffff;
-  background: #2f6fed;
+  border-color: var(--admin-accent);
+  color: var(--admin-accent-contrast);
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
@@ -1331,14 +1300,14 @@ watch(elevatorId, async () => {
 .config-card {
   margin-bottom: 0;
   overflow: hidden;
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .video-card :deep(.el-card__body) {
   padding: 14px;
-  background: #ffffff;
+  background: var(--admin-surface);
 }
 
 .info-card :deep(.el-card__body),
@@ -1356,7 +1325,7 @@ watch(elevatorId, async () => {
 .card-header span,
 .info-card :deep(.el-card__header > span),
 .config-card :deep(.el-card__header > span) {
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 15px;
   font-weight: 700;
 }
@@ -1371,8 +1340,8 @@ watch(elevatorId, async () => {
   position: relative;
   min-height: 360px;
   overflow: hidden;
-  border: 1px solid #cbd9e9;
-  border-radius: 7px;
+  border: 1px solid var(--admin-line-strong);
+  border-radius: var(--radius-md);
   background:
     repeating-linear-gradient(0deg, rgba(125, 173, 225, 0.08) 0, rgba(125, 173, 225, 0.08) 1px, transparent 1px, transparent 16px),
     radial-gradient(circle at 50% 50%, rgba(47, 125, 246, 0.12), transparent 40%),
@@ -1402,8 +1371,8 @@ watch(elevatorId, async () => {
 .detail-health-card {
   margin-bottom: 12px;
   padding: 12px !important;
-  border-color: #dfe7f2 !important;
-  background: #f8fbff !important;
+  border-color: var(--admin-line) !important;
+  background: var(--admin-surface-raised) !important;
   box-shadow: none !important;
 }
 
@@ -1422,12 +1391,16 @@ watch(elevatorId, async () => {
 }
 
 .detail-health-card :deep(.monitor-action-list__button) {
-  background: #ffffff;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  border-color: var(--admin-line);
   box-shadow: none;
 }
 
 .detail-health-card :deep(.monitor-action-list__button.primary) {
-  background: #2f6fed;
+  background: var(--admin-accent);
+  color: var(--admin-accent-contrast);
+  border-color: var(--admin-accent);
 }
 
 .video-placeholder-tip {
@@ -1478,17 +1451,17 @@ watch(elevatorId, async () => {
   gap: 10px;
   margin-top: 14px;
   padding: 10px;
-  border: 1px solid #dfe7f2;
-  border-radius: 6px;
-  background: #f8fbff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .status-item {
   min-width: 0;
   padding: 10px 11px;
-  border: 1px solid #e5edf6;
-  border-radius: 5px;
-  background: #ffffff;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1496,22 +1469,23 @@ watch(elevatorId, async () => {
 
 .status-item .label {
   font-size: 12px;
-  color: #71839b;
+  color: var(--admin-muted);
 }
 
 .status-item .value {
   overflow: hidden;
   font-size: 18px;
   font-weight: 600;
-  color: #10233f;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-text);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.status-item .value.open { color: #67c23a; }
-.status-item .value.closed { color: #909399; }
-.status-item .value.moving { color: #409eff; }
-.status-item .value.still { color: #909399; }
+.status-item .value.open { color: var(--admin-green); }
+.status-item .value.closed { color: var(--admin-muted); }
+.status-item .value.moving { color: var(--admin-blue); }
+.status-item .value.still { color: var(--admin-muted); }
 
 .card-actions {
   display: flex;
@@ -1536,7 +1510,7 @@ watch(elevatorId, async () => {
 .info-card :deep(.el-descriptions__label),
 .config-card :deep(.el-descriptions__label) {
   width: 98px;
-  color: #415873;
+  color: var(--admin-muted);
   font-weight: 600;
   background: transparent;
 }
@@ -1547,7 +1521,7 @@ watch(elevatorId, async () => {
 
 .detail-descriptions :deep(.el-descriptions__cell) {
   padding: 8px 10px !important;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid var(--admin-line-soft);
 }
 
 .detail-descriptions :deep(.el-descriptions__row:last-child .el-descriptions__cell) {

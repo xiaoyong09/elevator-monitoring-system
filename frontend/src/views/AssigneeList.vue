@@ -1,10 +1,6 @@
 <template>
   <div class="assignee-list">
-    <AdminPageHeader
-      title="责任人管理"
-      eyebrow="接收人档案"
-      :breadcrumbs="[{ label: '运维处置' }, { label: '责任人管理' }]"
-    >
+    <AdminPageHeader title="责任人档案">
       <template #actions>
         <el-button type="primary" @click="openDialog()">
           新增责任人
@@ -14,57 +10,20 @@
 
     <AdminStatStrip :items="assigneeStatItems" />
 
-    <section class="assignee-command-board">
-      <div class="assignee-command-board__summary">
-        <div class="command-copy">
-          <span>派单通讯录</span>
-          <strong>{{ assigneeCommandSummary.title }}</strong>
-          <p>{{ assigneeCommandSummary.description }}</p>
-        </div>
-        <div class="command-metrics">
-          <div
-            v-for="item in assigneeCommandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="assignee-command-board__queue">
-        <div class="board-title-row">
-          <span>待补队列</span>
-          <strong>{{ assigneeAttentionQueue.length }} 项</strong>
-        </div>
-        <div v-if="assigneeAttentionQueue.length" class="assignee-queue">
-          <button
-            v-for="item in assigneeAttentionQueue"
-            :key="item.id"
-            type="button"
-            class="assignee-queue-item"
-            :class="`is-${getAssigneeTone(item)}`"
-            @click="openDialog(item)"
-          >
-            <span>{{ item.name || '未命名责任人' }}</span>
-            <strong>{{ getAssigneeAttentionLabel(item) }}</strong>
-          </button>
-        </div>
-        <div v-else class="queue-empty">资料完整</div>
-      </div>
-
-      <div class="assignee-command-board__checks">
-        <div
-          v-for="item in assigneeReadinessChecks"
-          :key="item.label"
-          class="readiness-check"
-          :class="`is-${item.tone}`"
+    <section v-if="assigneeAttentionQueue.length" class="admin-attention-strip" aria-label="待补资料">
+      <span class="admin-attention-strip__label">待补资料（{{ assigneeAttentionQueue.length }} 人）：</span>
+      <div class="admin-attention-strip__list">
+        <button
+          v-for="item in assigneeAttentionQueue"
+          :key="item.id"
+          type="button"
+          class="admin-attention-strip__item"
+          :class="`is-${getAssigneeTone(item)}`"
+          @click="openDialog(item)"
         >
-          <span>{{ item.label }}</span>
-          <strong>{{ item.value }}</strong>
-        </div>
+          <span>{{ item.name || '未命名责任人' }}</span>
+          <strong>{{ getAssigneeAttentionLabel(item) }}</strong>
+        </button>
       </div>
     </section>
 
@@ -421,10 +380,10 @@ onMounted(() => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe7f2;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .assignee-command-board__summary::before,
@@ -435,7 +394,7 @@ onMounted(() => {
   left: 0;
   width: 2px;
   height: 100%;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -459,14 +418,14 @@ onMounted(() => {
 .command-metric span,
 .readiness-check span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
 
 .command-copy strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
 }
@@ -475,7 +434,7 @@ onMounted(() => {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -501,9 +460,9 @@ onMounted(() => {
   height: auto !important;
   overflow: hidden;
   padding: 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric::after,
@@ -514,7 +473,7 @@ onMounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
@@ -522,24 +481,24 @@ onMounted(() => {
 .command-metric.is-green::after,
 .readiness-check.is-green::after,
 .assignee-identity__mark.is-green {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .command-metric.is-amber::after,
 .readiness-check.is-amber::after,
 .assignee-identity__mark.is-amber {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .command-metric.is-red::after,
 .readiness-check.is-red::after,
 .assignee-identity__mark.is-red {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .command-metric strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -552,7 +511,7 @@ onMounted(() => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -572,7 +531,7 @@ onMounted(() => {
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -589,25 +548,25 @@ onMounted(() => {
   width: 100%;
   min-height: 32px;
   padding: 7px 9px;
-  border: 1px solid #dfe7f2;
-  border-radius: 5px;
-  color: #10233f;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease;
 }
 
 .assignee-queue-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .assignee-queue-item.is-red {
-  border-color: rgba(255, 93, 113, 0.28);
+  border-color: color-mix(in srgb, var(--admin-red) 38%, var(--admin-line));
 }
 
 .assignee-queue-item.is-amber {
-  border-color: rgba(247, 185, 85, 0.38);
+  border-color: color-mix(in srgb, var(--admin-amber) 42%, var(--admin-line));
 }
 
 .assignee-queue-item span,
@@ -624,7 +583,7 @@ onMounted(() => {
 
 .assignee-queue-item strong {
   flex: 0 0 auto;
-  color: #ef9b25;
+  color: var(--admin-amber);
   font-size: 12px;
 }
 
@@ -632,7 +591,7 @@ onMounted(() => {
   display: grid;
   min-height: 54px;
   place-items: center;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 13px;
   text-align: center;
 }
@@ -647,15 +606,15 @@ onMounted(() => {
   position: relative;
   min-width: 0;
   padding: 7px 30px 7px 10px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .readiness-check strong {
   display: block;
   margin-top: 3px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -664,7 +623,7 @@ onMounted(() => {
 .readiness-check small {
   display: block;
   margin-top: 3px;
-  color: #70829f;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -678,7 +637,7 @@ onMounted(() => {
 .card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -695,9 +654,9 @@ onMounted(() => {
 }
 
 .assignee-table-card {
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .assignee-table-card :deep(.el-card__header) {
@@ -713,7 +672,7 @@ onMounted(() => {
 }
 
 .assignee-table :deep(.el-table__row:hover) {
-  box-shadow: inset 2px 0 0 #2f7df6;
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 .assignee-identity,
@@ -732,7 +691,7 @@ onMounted(() => {
   width: 10px;
   height: 34px;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
 }
 
@@ -748,7 +707,7 @@ onMounted(() => {
 
 .assignee-identity strong {
   display: block;
-  color: #132945;
+  color: var(--admin-text);
   font-size: 14px;
 }
 
@@ -756,7 +715,7 @@ onMounted(() => {
 .receiver-cell small {
   display: block;
   margin-top: 5px;
-  color: #74839a;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -765,7 +724,7 @@ onMounted(() => {
 }
 
 .notes-cell {
-  color: #4c5d73;
+  color: var(--admin-text-soft);
 }
 
 @media (max-width: 1180px) {

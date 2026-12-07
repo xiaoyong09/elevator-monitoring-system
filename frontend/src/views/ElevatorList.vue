@@ -1,10 +1,6 @@
 <template>
   <div class="elevator-list">
-    <AdminPageHeader
-      title="设备管理"
-      eyebrow="设备台账"
-      :breadcrumbs="[{ label: '监控态势' }, { label: '设备管理' }]"
-    >
+    <AdminPageHeader title="电梯台账">
       <template #actions>
         <el-button type="primary" @click="openAddDialog">
           <el-icon><Plus /></el-icon>
@@ -15,47 +11,19 @@
 
     <AdminStatStrip :items="elevatorStatItems" />
 
-    <section class="elevator-command-board">
-      <div class="elevator-command-board__summary">
-        <div class="overview-hero">
-          <div class="overview-copy">
-            <span>接入状态</span>
-            <strong>{{ elevatorCommandSummary.title }}</strong>
-            <p>{{ elevatorCommandSummary.description }}</p>
-          </div>
-        </div>
-        <div class="readiness-inline">
-          <div
-            v-for="item in readinessChecks"
-            :key="item.label"
-            class="readiness-check"
-            :class="`is-${item.tone}`"
-          >
-            <img v-if="item.icon" class="readiness-check__icon" :src="item.icon" alt="" loading="lazy" />
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="elevator-command-board__queue">
-        <div class="queue-head">
-          <span>接入队列</span>
-          <strong>{{ onboardingQueue.length }} 项待处理</strong>
-        </div>
-        <div v-if="onboardingQueue.length" class="queue-list">
-          <button
-            v-for="item in onboardingQueue"
-            :key="item.id"
-            type="button"
-            class="queue-item"
-            @click="openCompletionTarget(item)"
-          >
-            <span>{{ getDisplayElevatorName(item) }}</span>
-            <strong>{{ getCompletionActionLabel(item) }}</strong>
-          </button>
-        </div>
-        <div v-else class="queue-empty">接入完整</div>
+    <section v-if="onboardingQueue.length" class="elevator-pending-strip" aria-label="待补齐接入">
+      <span class="elevator-pending-strip__label">待补齐接入（{{ onboardingQueue.length }} 台）：</span>
+      <div class="elevator-pending-strip__list">
+        <button
+          v-for="item in onboardingQueue"
+          :key="item.id"
+          type="button"
+          class="elevator-pending-strip__item"
+          @click="openCompletionTarget(item)"
+        >
+          <span>{{ getDisplayElevatorName(item) }}</span>
+          <strong>{{ getCompletionActionLabel(item) }}</strong>
+        </button>
       </div>
     </section>
 
@@ -87,9 +55,23 @@
         v-loading="elevatorStore.loading"
         stripe
         class="elevator-table"
-        empty-text="暂无电梯档案"
         max-height="620"
       >
+        <template #empty>
+          <div class="elevator-empty-guide">
+            <strong>还没有接入电梯</strong>
+            <p>按以下 3 步完成首台电梯接入：</p>
+            <ol>
+              <li>点击「添加电梯」，填写名称、位置与摄像机视频流地址</li>
+              <li>为电梯绑定项目或责任人，确保告警可派发到人</li>
+              <li>启动监控，前往左侧「监控大屏」查看实时画面与态势</li>
+            </ol>
+            <el-button type="primary" size="small" @click="openAddDialog">
+              <el-icon><Plus /></el-icon>
+              添加首台电梯
+            </el-button>
+          </div>
+        </template>
         <el-table-column label="设备" min-width="172">
           <template #default="{ row }">
             <div class="device-identity">
@@ -305,7 +287,7 @@ const elevatorStatItems = computed(() => {
       label: '已接入设备',
       value: total,
       hint: total > 0 ? '电梯档案总量' : '等待添加首台电梯',
-      tone: total > 0 ? 'blue' : 'amber',
+      tone: 'blue',
       percent: Math.min(100, total * 12),
       trend: total > 0 ? { direction: 'up', value: `${total} 台` } : null,
       trendLabel: '在册',
@@ -314,7 +296,7 @@ const elevatorStatItems = computed(() => {
       label: '实时运行',
       value: running,
       hint: total > 0 ? `在线率 ${runningPercent}%` : '暂无运行设备',
-      tone: running > 0 ? 'green' : 'amber',
+      tone: running > 0 ? 'green' : 'blue',
       percent: runningPercent,
       trend: total > 0 ? {
         direction: runningPercent >= 80 ? 'up' : runningPercent >= 50 ? 'flat' : 'down',
@@ -326,7 +308,7 @@ const elevatorStatItems = computed(() => {
       label: '待完善接入',
       value: drafts,
       hint: drafts > 0 ? '可继续完成配置' : '接入资料完整',
-      tone: drafts > 0 ? 'amber' : 'green',
+      tone: drafts > 0 ? 'amber' : 'blue',
       percent: draftPercent,
       trend: drafts > 0 ? { direction: 'down', value: `${draftPercent}%` } : null,
       trendLabel: '占比',
@@ -335,7 +317,7 @@ const elevatorStatItems = computed(() => {
       label: '未绑定责任人',
       value: unassigned,
       hint: unassigned > 0 ? '影响告警派单' : '派单对象完整',
-      tone: unassigned > 0 ? 'red' : 'green',
+      tone: unassigned > 0 ? 'red' : 'blue',
       percent: unassignedPercent,
       trend: unassigned > 0 ? { direction: 'down', value: `${unassignedPercent}%` } : null,
       trendLabel: '占比',
@@ -662,10 +644,10 @@ onMounted(() => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dde7f5;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .elevator-command-board__summary::before,
@@ -675,7 +657,7 @@ onMounted(() => {
   left: 0;
   width: 2px;
   height: 100%;
-  background: #326dff;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -703,7 +685,7 @@ onMounted(() => {
 .queue-head span,
 .readiness-check span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -711,7 +693,7 @@ onMounted(() => {
 .overview-copy strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
   white-space: nowrap;
@@ -722,7 +704,7 @@ onMounted(() => {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -735,24 +717,24 @@ onMounted(() => {
   margin-top: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: color-mix(in srgb, var(--admin-muted) 16%, transparent);
 }
 
 .progress-cell i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f7df6;
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
 .readiness-check.is-green::after,
 .progress-cell.is-complete i {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .readiness-check.is-amber::after {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .elevator-command-board__queue {
@@ -768,7 +750,7 @@ onMounted(() => {
 }
 
 .queue-head strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -785,17 +767,17 @@ onMounted(() => {
   width: 100%;
   min-height: 29px;
   padding: 5px 8px;
-  border: 1px solid #dbe7f8;
-  border-radius: 5px;
-  color: #10233f;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
 }
 
 .queue-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .queue-item span,
@@ -812,7 +794,7 @@ onMounted(() => {
 
 .queue-item strong {
   flex: 0 0 auto;
-  color: #ef9b25;
+  color: var(--admin-amber);
   font-size: 12px;
 }
 
@@ -820,7 +802,7 @@ onMounted(() => {
   display: grid;
   min-height: 54px;
   place-items: center;
-  color: #6f7f9c;
+  color: var(--admin-muted);
   font-size: 12px;
   text-align: center;
 }
@@ -836,9 +818,9 @@ onMounted(() => {
   position: relative;
   min-width: 0;
   padding: 7px 32px 7px 9px;
-  border: 1px solid #dce8f7;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .readiness-check::after {
@@ -848,7 +830,7 @@ onMounted(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
@@ -860,7 +842,7 @@ onMounted(() => {
 .readiness-check strong {
   display: block;
   margin-top: 3px;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -869,7 +851,7 @@ onMounted(() => {
 .readiness-check small {
   display: block;
   margin-top: 3px;
-  color: #70829f;
+  color: var(--admin-muted);
   font-size: 11px;
 }
 
@@ -883,7 +865,7 @@ onMounted(() => {
 .card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -899,9 +881,9 @@ onMounted(() => {
 .elevator-table-card {
   max-width: 100%;
   overflow: hidden;
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .elevator-table-card :deep(.el-card__header) {
@@ -925,8 +907,8 @@ onMounted(() => {
 }
 
 .elevator-table :deep(.el-table__row:hover) {
-  background: #f6faff;
-  box-shadow: inset 2px 0 0 #2f7df6;
+  background: var(--admin-accent-soft);
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 .elevator-table :deep(td.el-table__cell) {
@@ -950,20 +932,20 @@ onMounted(() => {
   width: 10px;
   height: 34px;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
 }
 
 .device-identity__mark.is-green {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .device-identity__mark.is-amber {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .device-identity__mark.is-red {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .device-identity strong,
@@ -971,7 +953,7 @@ onMounted(() => {
 .camera-cell strong {
   min-width: 0;
   overflow: hidden;
-  color: #16233f;
+  color: var(--admin-text);
   font-weight: 800;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -982,7 +964,7 @@ onMounted(() => {
   min-width: 0;
   margin-top: 4px;
   overflow: hidden;
-  color: #7587a1;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -994,7 +976,6 @@ onMounted(() => {
 
 .camera-cell .status-pill {
   width: fit-content;
-  color: #d8efff;
 }
 
 .progress-cell {
@@ -1012,7 +993,7 @@ onMounted(() => {
 .progress-cell span {
   min-width: 0;
   overflow: hidden;
-  color: #5d6f8d;
+  color: var(--admin-text-soft);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -1020,7 +1001,7 @@ onMounted(() => {
 }
 
 .progress-cell strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -1060,10 +1041,10 @@ onMounted(() => {
   gap: 4px 12px;
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #ead8a6;
-  border-radius: 6px;
-  color: #6a4a0d;
-  background: #fffaf0;
+  border: 1px solid color-mix(in srgb, var(--admin-amber) 38%, var(--admin-line));
+  border-radius: var(--radius-base);
+  color: var(--admin-text);
+  background: var(--admin-amber-soft);
 }
 
 .read-state-message strong {
@@ -1073,7 +1054,7 @@ onMounted(() => {
 
 .read-state-message p {
   margin: 0;
-  color: #856323;
+  color: var(--admin-text-soft);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -1084,13 +1065,13 @@ onMounted(() => {
 }
 
 .read-state-message.is-error {
-  border-color: #ead8a6;
-  color: #7c4a03;
-  background: #fffaf0;
+  border-color: color-mix(in srgb, var(--admin-red) 42%, var(--admin-line));
+  color: var(--admin-red);
+  background: var(--admin-red-soft);
 }
 
 .read-state-message.is-error p {
-  color: #8a5f16;
+  color: var(--admin-text-soft);
 }
 
 @media (max-width: 1180px) {
@@ -1158,5 +1139,83 @@ onMounted(() => {
   .readiness-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.elevator-pending-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+}
+
+.elevator-pending-strip__label {
+  color: var(--admin-amber);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.elevator-pending-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.elevator-pending-strip__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
+  color: var(--admin-text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
+}
+
+.elevator-pending-strip__item:hover {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+}
+
+.elevator-pending-strip__item strong {
+  color: var(--admin-accent);
+  font-weight: 600;
+}
+
+.elevator-empty-guide {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.elevator-empty-guide strong {
+  color: var(--admin-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.elevator-empty-guide p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.elevator-empty-guide ol {
+  margin: 2px 0 6px;
+  padding-left: 20px;
+  max-width: 440px;
+  text-align: left;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  line-height: 1.75;
 }
 </style>

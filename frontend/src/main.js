@@ -1,3 +1,7 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/noto-sans-sc'
+import '@fontsource-variable/jetbrains-mono'
+
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import {
@@ -90,6 +94,8 @@ import router from './router'
 import './styles/global.css'
 import './styles/easyaiot-theme.css'
 import './styles/admin-framework.css'
+import './styles/admin-pages-polish.css'
+import './styles/admin-dark-motion.css'
 
 const app = createApp(App)
 

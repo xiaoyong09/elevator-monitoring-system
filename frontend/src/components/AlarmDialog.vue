@@ -1,8 +1,8 @@
 <template>
   <el-dialog
     v-model="dialogVisible"
-    title="电梯困人报警"
-    width="500px"
+    :title="dialogTitle"
+    width="520px"
     :close-on-click-modal="false"
     @close="handleClose"
   >
@@ -53,6 +53,10 @@ const dialogVisible = computed({
   set: (val) => emit('update:visible', val)
 })
 
+const dialogTitle = computed(() => (
+  props.alarm?.alarm_type ? getAlarmTypeText(props.alarm.alarm_type) : '电梯安全报警'
+))
+
 const handleClose = () => {
   emit('update:visible', false)
 }
@@ -72,6 +76,7 @@ const getAlarmTypeText = (type) => {
     'trap': '困人报警',
     'door_block': '挡门报警',
     'door_cycle': '反复开关门',
+    'ebike': '电动车入梯',
     'offline': '设备离线',
     'other': '其他'
   }
@@ -126,20 +131,24 @@ watch(() => props.alarm, (newVal) => {
 
 <style scoped>
 .alarm-content {
-  padding: 10px 0;
+  padding: 6px 0 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .alarm-alert {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+  border-left: 4px solid var(--admin-red, #f16b78);
 }
 
 .alarm-info {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .alarm-actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--admin-line-soft, #1f2e3f);
 }
 </style>

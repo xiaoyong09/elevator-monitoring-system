@@ -1,10 +1,6 @@
 <template>
   <div class="work-order-list">
-    <AdminPageHeader
-      title="工单处置"
-      eyebrow="工单闭环"
-      :breadcrumbs="[{ label: '运维处置' }, { label: '工单管理' }]"
-    >
+    <AdminPageHeader title="工单管理">
       <template #actions>
         <el-button type="primary" @click="loadData">刷新</el-button>
       </template>
@@ -12,72 +8,20 @@
 
     <AdminStatStrip :items="workOrderStatItems" />
 
-    <section class="work-order-command-board">
-      <div class="work-order-command-board__summary">
-        <div class="command-hero">
-          <div class="command-copy">
-            <span>工单处置</span>
-            <strong>{{ workOrderCommandSummary.title }}</strong>
-            <p>{{ workOrderCommandSummary.description }}</p>
-          </div>
-        </div>
-        <div class="command-metrics">
-          <div
-            v-for="item in workOrderCommandMetrics"
-            :key="item.label"
-            class="command-metric"
-            :class="`is-${item.tone}`"
-          >
-            <img v-if="item.icon" class="metric-inline-icon" :src="item.icon" alt="" loading="lazy" />
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="work-order-command-board__pipeline">
-        <div class="board-title-row">
-          <span>闭环阶段</span>
-          <strong>{{ displayedWorkOrders.length }} 条</strong>
-        </div>
-        <div class="pipeline-list">
-          <div
-            v-for="item in workOrderPipelineItems"
-            :key="item.label"
-            class="pipeline-item"
-            :class="`is-${item.tone}`"
-          >
-            <div>
-              <span>
-                <img v-if="item.icon" class="pipeline-item__icon" :src="item.icon" alt="" loading="lazy" />
-                {{ item.label }}
-              </span>
-              <strong>{{ item.value }}</strong>
-            </div>
-            <em><i :style="{ width: `${item.percent}%` }"></i></em>
-          </div>
-        </div>
-      </div>
-
-      <div class="work-order-command-board__queue">
-        <div class="board-title-row">
-          <span>优先队列</span>
-          <strong>{{ workOrderRiskQueue.length }} 项</strong>
-        </div>
-        <div v-if="workOrderRiskQueue.length" class="risk-queue">
-          <button
-            v-for="item in workOrderRiskQueue"
-            :key="item.id"
-            type="button"
-            class="risk-queue-item"
-            :class="`is-${getWorkOrderRiskTone(item)}`"
-            @click="showDetail(item)"
-          >
-            <span>{{ formatBusinessCode(item.id, '工单') }}</span>
-            <strong>{{ getWorkOrderRiskLabel(item) }}</strong>
-          </button>
-        </div>
-        <div v-else class="risk-queue-empty">暂无优先项</div>
+    <section v-if="workOrderRiskQueue.length" class="admin-attention-strip" aria-label="优先工单">
+      <span class="admin-attention-strip__label is-danger">优先工单（{{ workOrderRiskQueue.length }} 项）：</span>
+      <div class="admin-attention-strip__list">
+        <button
+          v-for="item in workOrderRiskQueue"
+          :key="item.id"
+          type="button"
+          class="admin-attention-strip__item"
+          :class="`is-${getWorkOrderRiskTone(item)}`"
+          @click="showDetail(item)"
+        >
+          <span>{{ formatBusinessCode(item.id, '工单') }}</span>
+          <strong>{{ getWorkOrderRiskLabel(item) }}</strong>
+        </button>
       </div>
     </section>
 
@@ -1000,6 +944,7 @@ function getWorkOrderTypeText(type) {
     trap: '困人工单',
     door_block: '挡门工单',
     door_cycle: '门异常工单',
+    ebike: '电动车入梯工单',
   }
   return map[type] || localizeStatusCode(type, '工单') || '-'
 }
@@ -1552,10 +1497,10 @@ onUnmounted(() => {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid #dfe7f2;
-  border-radius: 7px;
-  background: #ffffff;
-  box-shadow: none;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-md);
+  background: var(--admin-surface);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .work-order-command-board__summary::before,
@@ -1566,7 +1511,7 @@ onUnmounted(() => {
   left: 0;
   width: 2px;
   height: 100%;
-  background: #2f7df6;
+  background: var(--admin-accent);
   content: "";
 }
 
@@ -1595,7 +1540,7 @@ onUnmounted(() => {
 .command-metric span,
 .pipeline-item span {
   display: block;
-  color: #2f6fd8;
+  color: var(--admin-accent);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1603,7 +1548,7 @@ onUnmounted(() => {
 .command-copy strong {
   display: block;
   overflow: hidden;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 19px;
   line-height: 1.18;
   white-space: nowrap;
@@ -1614,7 +1559,7 @@ onUnmounted(() => {
   display: -webkit-box;
   margin: 2px 0 0;
   overflow: hidden;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
@@ -1640,9 +1585,9 @@ onUnmounted(() => {
   height: auto !important;
   overflow: hidden;
   padding: 7px 28px 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .command-metric::after {
@@ -1652,24 +1597,24 @@ onUnmounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
   content: "";
 }
 
 .command-metric.is-green::after,
 .pipeline-item.is-green i {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .command-metric.is-amber::after,
 .pipeline-item.is-amber i {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .command-metric.is-red::after,
 .pipeline-item.is-red i {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .metric-inline-icon {
@@ -1678,7 +1623,7 @@ onUnmounted(() => {
 
 .command-metric strong {
   display: block;
-  color: #10233f;
+  color: var(--admin-text);
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -1691,7 +1636,7 @@ onUnmounted(() => {
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: #71839b;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1711,7 +1656,7 @@ onUnmounted(() => {
 }
 
 .board-title-row strong {
-  color: #162b4c;
+  color: var(--admin-text);
   font-size: 13px;
 }
 
@@ -1724,9 +1669,9 @@ onUnmounted(() => {
 .pipeline-item {
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid #e2eaf4;
-  border-radius: 5px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface-raised);
 }
 
 .pipeline-item div {
@@ -1752,7 +1697,7 @@ onUnmounted(() => {
 }
 
 .pipeline-item strong {
-  color: #132945;
+  color: var(--admin-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
@@ -1763,14 +1708,14 @@ onUnmounted(() => {
   margin-top: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgba(17, 42, 82, 0.08);
+  background: color-mix(in srgb, var(--admin-muted) 18%, transparent);
 }
 
 .pipeline-item i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f7df6;
+  background: var(--admin-accent);
   box-shadow: none;
 }
 
@@ -1782,17 +1727,17 @@ onUnmounted(() => {
   width: 100%;
   min-height: 32px;
   padding: 6px 9px;
-  border: 1px solid #dfe7f2;
-  border-radius: 5px;
-  color: #10233f;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  color: var(--admin-text);
+  background: var(--admin-surface-raised);
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease;
 }
 
 .risk-queue-item:hover {
-  border-color: #9bbcf7;
-  background: #eef5ff;
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
 }
 
 .risk-queue-item span,
@@ -1809,23 +1754,23 @@ onUnmounted(() => {
 
 .risk-queue-item strong {
   flex: 0 0 auto;
-  color: #2475ff;
+  color: var(--admin-accent);
   font-size: 12px;
 }
 
 .risk-queue-item.is-red strong {
-  color: #e34d59;
+  color: var(--admin-red);
 }
 
 .risk-queue-item.is-amber strong {
-  color: #ef9b25;
+  color: var(--admin-amber);
 }
 
 .risk-queue-empty {
   display: grid;
   min-height: 54px;
   place-items: center;
-  color: #64748b;
+  color: var(--admin-muted);
   font-size: 13px;
   text-align: center;
 }
@@ -1840,7 +1785,7 @@ onUnmounted(() => {
 .card-header small {
   display: block;
   margin-top: 4px;
-  color: #73839e;
+  color: var(--admin-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1884,13 +1829,13 @@ onUnmounted(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding: 8px 10px;
-  border: 1px solid #e4ebf5;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .quick-filter-label {
-  color: #52637a;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1902,7 +1847,7 @@ onUnmounted(() => {
 
 .quick-filter-count {
   margin-left: 6px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -1913,13 +1858,13 @@ onUnmounted(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding: 8px 10px;
-  border: 1px solid #e4ebf5;
-  border-radius: 6px;
-  background: #f8fafc;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .date-filter-label {
-  color: #52637a;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1937,9 +1882,9 @@ onUnmounted(() => {
   gap: 12px;
   margin-bottom: 12px;
   padding: 8px 10px;
-  border: 1px solid #dfe7f2;
-  border-radius: 6px;
-  background: #ffffff;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
 }
 
 .filter-summary-content {
@@ -1950,7 +1895,7 @@ onUnmounted(() => {
 }
 
 .filter-summary-label {
-  color: #606266;
+  color: var(--admin-text-soft);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1964,16 +1909,16 @@ onUnmounted(() => {
 }
 
 .filter-summary-empty {
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 
 .work-order-table-card {
   max-width: 100%;
   overflow: hidden;
-  border-color: #dfe7f2;
-  border-radius: 7px;
-  box-shadow: none;
+  border-color: var(--admin-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--admin-shadow-sm);
 }
 
 .work-order-table-card :deep(.el-card__header) {
@@ -1997,8 +1942,8 @@ onUnmounted(() => {
 }
 
 .work-order-table :deep(.el-table__row:hover) {
-  background: #f6faff;
-  box-shadow: inset 2px 0 0 #2f7df6;
+  background: var(--admin-accent-soft);
+  box-shadow: inset 2px 0 0 var(--admin-accent);
 }
 
 .work-order-table :deep(td.el-table__cell) {
@@ -2017,20 +1962,20 @@ onUnmounted(() => {
   width: 10px;
   height: 36px;
   border-radius: 999px;
-  background: #2f7df6;
+  background: var(--admin-blue);
   box-shadow: none;
 }
 
 .order-identity__mark.is-green {
-  background: #13a782;
+  background: var(--admin-green);
 }
 
 .order-identity__mark.is-amber {
-  background: #d9931b;
+  background: var(--admin-amber);
 }
 
 .order-identity__mark.is-red {
-  background: #df4b45;
+  background: var(--admin-red);
 }
 
 .order-identity strong,
@@ -2043,14 +1988,14 @@ onUnmounted(() => {
 
 .order-identity strong {
   display: block;
-  color: #16233f;
+  color: var(--admin-text);
   font-weight: 800;
 }
 
 .order-identity small {
   display: block;
   margin-top: 4px;
-  color: #7587a1;
+  color: var(--admin-muted);
   font-size: 12px;
 }
 
@@ -2065,14 +2010,14 @@ onUnmounted(() => {
 .status-cell small {
   min-width: 0;
   overflow: hidden;
-  color: #7587a1;
+  color: var(--admin-muted);
   font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .status-cell small.is-overdue {
-  color: #e34d59;
+  color: var(--admin-red);
   font-weight: 800;
 }
 
@@ -2128,12 +2073,12 @@ onUnmounted(() => {
 }
 
 .followup-summary {
-  color: #303133;
+  color: var(--admin-text);
   line-height: 1.5;
 }
 
 .followup-issue {
-  color: #e67e22;
+  color: var(--admin-amber);
   font-size: 12px;
   line-height: 1.5;
   word-break: break-word;
@@ -2145,15 +2090,15 @@ onUnmounted(() => {
 }
 
 .detail-card {
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
   padding: 16px;
-  background: #fff;
+  background: var(--admin-surface-raised);
 }
 
 .detail-card-title {
   margin-bottom: 12px;
-  color: #303133;
+  color: var(--admin-text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -2170,18 +2115,18 @@ onUnmounted(() => {
 }
 
 .timeline-title {
-  color: #303133;
+  color: var(--admin-text);
   font-weight: 600;
 }
 
 .timeline-note {
   margin-top: 4px;
-  color: #606266;
+  color: var(--admin-text-soft);
 }
 
 .timeline-meta {
   margin-top: 4px;
-  color: #909399;
+  color: var(--admin-muted);
   font-size: 13px;
 }
 

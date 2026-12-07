@@ -1,0 +1,2 @@
+/api/*  /api-unavailable  404
+/*      /index.html       200

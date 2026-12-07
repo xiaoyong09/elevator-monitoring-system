@@ -257,6 +257,8 @@ export const routes = [
       'segmented',
       'slider',
       'tabPane',
+      'table',
+      'tableColumn',
       'tabs',
     ]),
     meta: {

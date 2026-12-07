@@ -70,6 +70,7 @@ const STATUS_LABELS = {
   trap: '困人报警',
   door_block: '挡门报警',
   door_cycle: '频繁开关门',
+  ebike: '电动车入梯',
   system: '系统报警',
   other: '其他',
   missing_assignee: '尚未配置责任人',

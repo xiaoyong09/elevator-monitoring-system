@@ -1,5 +1,5 @@
 <template>
-  <ScreenFrame class="dashboard-screen-frame" title="电梯安全监控平台">
+  <ScreenFrame class="dashboard-screen-frame" :data-screen-skin="screenSkin" title="电梯安全监控平台">
     <template #left>
       <div class="screen-clock-card" :aria-label="`当前时间 ${currentFullDateLabel} ${currentTimeLabel}`">
         <div class="screen-clock-card__ring">
@@ -31,6 +31,18 @@
         <strong>后端未就绪/不可用</strong>
         <em>{{ backendReconnectHint }}</em>
       </div>
+      <button
+        type="button"
+        class="screen-skin-toggle"
+        :aria-pressed="screenSkin === 'shaft'"
+        :title="screenSkinToggleLabel"
+        @click="toggleScreenSkin"
+      >
+        {{ screenSkinToggleLabel }}
+      </button>
+      <el-button size="small" plain @click="toggleScreenFullscreen">
+        {{ isScreenFullscreen ? '退出全屏' : '全屏' }}
+      </el-button>
       <el-button size="small" type="primary" @click="router.push('/elevators')">管理后台</el-button>
     </template>
 
@@ -161,7 +173,9 @@
                 :aria-label="item.ariaLabel"
                 @click="item.action"
               >
-                <img class="analysis-card__icon" :src="item.icon" alt="" />
+                <span class="analysis-card__icon" :class="`is-${item.tone}`" aria-hidden="true">
+                  <component :is="item.iconComponent" :size="18" :stroke-width="1.9" />
+                </span>
                 <div class="analysis-card__body">
                   <div class="analysis-card__head">
                     <strong>{{ item.name }}</strong>
@@ -210,9 +224,15 @@
         </Transition>
 
         <div class="left-metrics">
-          <MetricTile label="设备总数" :value="elevatorStore.elevators.length" hint="已接入电梯" />
-          <MetricTile label="运行中" :value="elevatorStore.runningCount" tone="green" hint="实时拉流" />
-          <MetricTile label="待处理" :value="alarmStore.pendingCount" tone="red" hint="告警" />
+          <MetricTile label="设备总数" :value="elevatorStore.elevators.length" hint="已接入电梯">
+            <template #backdrop><TelemetryFx kind="metric-shield" /></template>
+          </MetricTile>
+          <MetricTile label="运行中" :value="elevatorStore.runningCount" tone="green" hint="实时拉流">
+            <template #backdrop><TelemetryFx kind="metric-radar" /></template>
+          </MetricTile>
+          <MetricTile label="待处理" :value="alarmStore.pendingCount" tone="red" hint="告警">
+            <template #backdrop><TelemetryFx kind="metric-ecg" /></template>
+          </MetricTile>
         </div>
       </aside>
 
@@ -373,6 +393,8 @@
             </div>
           </template>
           <button v-else type="button" class="empty-video" @click="openElevatorList">
+            <span class="empty-video__door empty-video__door--left" aria-hidden="true"></span>
+            <span class="empty-video__door empty-video__door--right" aria-hidden="true"></span>
             <el-icon :size="52"><Plus /></el-icon>
             <span>添加电梯设备</span>
           </button>
@@ -392,6 +414,7 @@
 
         <section class="screen-visual-deck" aria-label="运行态势可视化">
           <button type="button" class="visual-card visual-card--alarm" @click="router.push('/alarms')">
+            <TelemetryFx kind="card-alarm" />
             <span class="visual-card__scan"></span>
             <div class="visual-card__head">
               <span>告警热度</span>
@@ -400,6 +423,7 @@
             <svg class="visual-sparkline" viewBox="0 0 240 76" preserveAspectRatio="none" aria-hidden="true">
               <polyline class="visual-sparkline__base" points="10,66 230,66" />
               <polyline class="visual-sparkline__line" :points="screenVisualMetrics.alarmHeat.sparklinePoints" />
+              <polyline class="visual-sparkline__flow" :points="screenVisualMetrics.alarmHeat.sparklinePoints" />
               <circle
                 v-for="(dot, index) in screenVisualMetrics.alarmHeat.sparklineDots"
                 :key="`alarm-dot-${index}`"
@@ -424,6 +448,7 @@
           </button>
 
           <button type="button" class="visual-card visual-card--loop" @click="router.push('/work-orders')">
+            <TelemetryFx kind="card-loop" />
             <span class="visual-card__scan"></span>
             <div class="visual-card__head">
               <span>处置闭环</span>
@@ -444,6 +469,7 @@
           </button>
 
           <button type="button" class="visual-card visual-card--access" @click="router.push('/elevators')">
+            <TelemetryFx kind="card-access" />
             <span class="visual-card__scan"></span>
             <div class="visual-card__head">
               <span>设备接入</span>
@@ -473,6 +499,7 @@
           </button>
 
           <button type="button" class="visual-card visual-card--flow" @click="router.push('/work-orders')">
+            <TelemetryFx kind="card-flow" />
             <span class="visual-card__scan"></span>
             <div class="visual-card__head">
               <span>工单流转</span>
@@ -574,11 +601,20 @@ import {
   Plus,
   VideoPause,
 } from '@element-plus/icons-vue'
+import {
+  Frame,
+  Radio,
+  ScanEye,
+} from '@lucide/vue'
 
 import MetricTile from '../components/MetricTile.vue'
 import ScreenFrame from '../components/ScreenFrame.vue'
 import StatusPill from '../components/StatusPill.vue'
 import TechPanel from '../components/TechPanel.vue'
+import TelemetryFx from '../components/TelemetryFx.vue'
+import '../styles/screen-skin-shaft.css'
+import '../styles/screen-skin-classic-motion.css'
+import '../styles/screen-skin-shaft-motion.css'
 import { useAlarmStore } from '../stores/alarm'
 import { useElevatorStore } from '../stores/elevator'
 import { useWorkOrderStore } from '../stores/workOrder'
@@ -635,6 +671,30 @@ const deviceKeyword = ref('')
 const deviceStatusFilter = ref('all')
 const collapsedDeviceGroups = ref({})
 const activeSlice = ref('1分屏')
+const isScreenFullscreen = ref(typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false)
+const SCREEN_SKIN_STORAGE_KEY = 'elevator-monitor:screen-skin'
+
+function readScreenSkin() {
+  try {
+    return localStorage.getItem(SCREEN_SKIN_STORAGE_KEY) === 'classic' ? 'classic' : 'shaft'
+  } catch {
+    return 'shaft'
+  }
+}
+
+const screenSkin = ref(readScreenSkin())
+const screenSkinToggleLabel = computed(() => (
+  screenSkin.value === 'shaft' ? '切换：经典科技' : '切换：井道工业'
+))
+
+function toggleScreenSkin() {
+  screenSkin.value = screenSkin.value === 'shaft' ? 'classic' : 'shaft'
+  try {
+    localStorage.setItem(SCREEN_SKIN_STORAGE_KEY, screenSkin.value)
+  } catch {
+    /* ignore storage errors */
+  }
+}
 const snapshotBackoffTick = ref(0)
 const snapshotBackoff = createSnapshotBackoffController({ cooldownMs: 30_000 })
 const isBackendReconnecting = computed(() => backendConnection.reconnecting)
@@ -658,11 +718,6 @@ function createSliceMode(count) {
 }
 
 const timeSlices = [1, 4, 6, 8, 9, 16].map(createSliceMode)
-const iconAssets = {
-  ai: '/assets/generated-icons/ai-analysis.png',
-  elevator: '/assets/generated-icons/elevator-device.png',
-  settings: '/assets/generated-icons/system-settings.png',
-}
 const weekdayFormatter = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' })
 const clockTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
@@ -925,7 +980,7 @@ function buildPersonAnalysisCard({ elevator, diagnostics, elevatorName }) {
   const hasUsableFrame = Boolean(diagnostics?.latestFrameAvailable)
   const baseCard = {
     key: 'person-detection',
-    icon: iconAssets.ai,
+    iconComponent: ScanEye,
     name: '困人检测',
     metricLabel: '识别结果',
     action: () => handleAnalysisAction('person-detection'),
@@ -973,7 +1028,7 @@ function buildRoiAnalysisCard({ elevator, elevatorName }) {
 
   return {
     key: 'roi-recognition',
-    icon: iconAssets.elevator,
+    iconComponent: Frame,
     name: '区域识别',
     status: elevator ? missingSummary : '未接入',
     metricLabel: '区域数量',
@@ -996,7 +1051,7 @@ function buildStreamAnalysisCard({ elevator, diagnostics, elevatorName }) {
     : '暂无数据'
   return {
     key: 'stream-state',
-    icon: iconAssets.settings,
+    iconComponent: Radio,
     name: '流状态',
     status: elevator ? streamStatus : '未接入',
     metricLabel: '最新画面',
@@ -1158,6 +1213,7 @@ function getAlarmTypeText(type) {
     trap: '困人报警',
     door_block: '挡门报警',
     door_cycle: '频繁开关门',
+    ebike: '电动车入梯',
     system: '系统报警',
   }
   return map[type] || localizeStatusCode(type, '未知报警') || '未知报警'
@@ -1174,7 +1230,7 @@ function getAlarmStatusText(status) {
 }
 
 function getAlarmVisualTone(alarm = {}) {
-  if (alarm.status === 'pending' || alarm.alarm_type === 'trap') {
+  if (alarm.status === 'pending' || alarm.alarm_type === 'trap' || alarm.alarm_type === 'ebike') {
     return 'critical'
   }
   if (alarm.status === 'handling' || alarm.alarm_type === 'door_cycle') {
@@ -1339,8 +1395,22 @@ function handleDashboardVisibilityChange() {
   stopDashboardTimers()
 }
 
+function handleScreenFullscreenChange() {
+  isScreenFullscreen.value = Boolean(document.fullscreenElement)
+}
+
+async function toggleScreenFullscreen() {
+  if (!document.fullscreenElement) {
+    await document.documentElement.requestFullscreen?.()
+    return
+  }
+
+  await document.exitFullscreen?.()
+}
+
 onMounted(() => {
   document.addEventListener('visibilitychange', handleDashboardVisibilityChange)
+  document.addEventListener('fullscreenchange', handleScreenFullscreenChange)
   window.addEventListener('pageshow', resumeDashboardRefresh)
   window.addEventListener('pagehide', stopDashboardTimers)
   void resumeDashboardRefresh()
@@ -1349,6 +1419,7 @@ onMounted(() => {
 function disposeDashboardScreen() {
   stopDashboardTimers()
   document.removeEventListener('visibilitychange', handleDashboardVisibilityChange)
+  document.removeEventListener('fullscreenchange', handleScreenFullscreenChange)
   window.removeEventListener('pageshow', resumeDashboardRefresh)
   window.removeEventListener('pagehide', stopDashboardTimers)
 }
@@ -2304,10 +2375,10 @@ if (import.meta.hot) {
   width: 100%;
   min-height: 72px;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 8px;
+  gap: 10px;
+  padding: 8px 10px;
   border: 1px solid rgba(89, 170, 255, 0.14);
   border-radius: 4px;
   color: inherit;
@@ -2325,11 +2396,45 @@ if (import.meta.hot) {
 }
 
 .analysis-card__icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  object-fit: cover;
-  box-shadow: 0 0 16px rgba(56, 214, 255, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(56, 214, 255, 0.28);
+  border-radius: 9px;
+  color: #5eead4;
+  background: linear-gradient(155deg, rgba(56, 214, 255, 0.16), rgba(17, 74, 136, 0.24));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 14px rgba(56, 214, 255, 0.14);
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+
+.analysis-card__icon.is-blue {
+  border-color: rgba(90, 167, 249, 0.34);
+  color: #67e8f9;
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.18), rgba(30, 64, 175, 0.26));
+}
+
+.analysis-card__icon.is-green {
+  border-color: rgba(49, 211, 142, 0.36);
+  color: #4ade80;
+  background: linear-gradient(155deg, rgba(49, 211, 142, 0.18), rgba(6, 78, 59, 0.28));
+}
+
+.analysis-card__icon.is-amber {
+  border-color: rgba(255, 185, 88, 0.38);
+  color: #fbbf24;
+  background: linear-gradient(155deg, rgba(255, 185, 88, 0.18), rgba(120, 53, 15, 0.28));
+}
+
+.analysis-card__icon.is-red {
+  border-color: rgba(255, 83, 125, 0.38);
+  color: #fb7185;
+  background: linear-gradient(155deg, rgba(255, 83, 125, 0.18), rgba(136, 19, 55, 0.28));
+}
+
+.analysis-card:hover .analysis-card__icon {
+  transform: scale(1.04);
 }
 
 .analysis-card__body {
@@ -2733,9 +2838,11 @@ if (import.meta.hot) {
 }
 
 .left-metrics :deep(.metric-tile) {
+  position: relative;
+  overflow: hidden;
   --metric-accent: #37c8ff;
   --metric-accent-soft: rgba(55, 200, 255, 0.18);
-  --metric-panel-y: top;
+  --fx-color: var(--metric-accent);
   isolation: isolate;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -2759,29 +2866,21 @@ if (import.meta.hot) {
 .left-metrics :deep(.metric-tile--green) {
   --metric-accent: #16e3c6;
   --metric-accent-soft: rgba(22, 227, 198, 0.16);
-  --metric-panel-y: 50%;
 }
 
 .left-metrics :deep(.metric-tile--red) {
   --metric-accent: #ff5d78;
   --metric-accent-soft: rgba(255, 93, 120, 0.18);
-  --metric-panel-y: bottom;
 }
 
 .left-metrics :deep(.metric-tile)::before {
   content: "";
   position: absolute;
   inset: -1px;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
-  background-image:
-    url("/assets/generated-metrics/dashboard-metric-ui-sheet.png"),
-    radial-gradient(circle at 88% 50%, var(--metric-accent-soft), transparent 42%);
-  background-position: center var(--metric-panel-y), center center;
-  background-repeat: no-repeat;
-  background-size: 100% 300%, 100% 100%;
-  opacity: 0.64;
-  mix-blend-mode: screen;
+  background: radial-gradient(circle at 86% 50%, var(--metric-accent-soft), transparent 46%);
+  opacity: 0.72;
 }
 
 .left-metrics :deep(.metric-tile)::after {
@@ -2807,7 +2906,7 @@ if (import.meta.hot) {
 .left-metrics :deep(.metric-tile__label) {
   grid-area: label;
   position: relative;
-  z-index: 1;
+  z-index: 2;
   color: #a9c9ff;
   letter-spacing: 0;
 }
@@ -2815,7 +2914,7 @@ if (import.meta.hot) {
 .left-metrics :deep(.metric-tile__value) {
   grid-area: value;
   position: relative;
-  z-index: 1;
+  z-index: 2;
   min-width: 34px;
   color: #eef7ff;
   font-size: 26px;
@@ -2827,7 +2926,7 @@ if (import.meta.hot) {
 .left-metrics :deep(.metric-tile__hint) {
   grid-area: hint;
   position: relative;
-  z-index: 1;
+  z-index: 2;
   color: #8fb5e8;
   font-size: 12px;
 }
@@ -3889,9 +3988,7 @@ if (import.meta.hot) {
 .visual-card {
   --visual-accent: #38d6ff;
   --visual-accent-soft: rgba(56, 214, 255, 0.18);
-  --visual-sheet-image: url("/assets/generated-visuals/dashboard-visual-card-sheet.png");
-  --visual-sheet-position: left top;
-  --visual-sheet-size: 202% 202%;
+  --fx-color: var(--visual-accent);
   position: relative;
   overflow: hidden;
   contain: paint;
@@ -3919,29 +4016,21 @@ if (import.meta.hot) {
 .visual-card--alarm {
   --visual-accent: #44e1ff;
   --visual-accent-soft: rgba(68, 225, 255, 0.16);
-  --visual-sheet-position: left top;
 }
 
 .visual-card--loop {
   --visual-accent: #25f0d2;
   --visual-accent-soft: rgba(37, 240, 210, 0.15);
-  --visual-sheet-image: url("/assets/generated-visuals/dashboard-visual-loop-bg.png");
-  --visual-sheet-position: center center;
-  --visual-sheet-size: cover;
 }
 
 .visual-card--access {
   --visual-accent: #ffc45d;
   --visual-accent-soft: rgba(255, 196, 93, 0.15);
-  --visual-sheet-image: url("/assets/generated-visuals/dashboard-visual-access-bg.png");
-  --visual-sheet-position: center center;
-  --visual-sheet-size: cover;
 }
 
 .visual-card--flow {
   --visual-accent: #41efb8;
   --visual-accent-soft: rgba(65, 239, 184, 0.14);
-  --visual-sheet-position: right bottom;
 }
 
 .visual-card--loop {
@@ -4019,14 +4108,8 @@ if (import.meta.hot) {
   inset: -1px;
   z-index: 0;
   pointer-events: none;
-  background-image:
-    linear-gradient(90deg, rgba(4, 15, 43, 0.72) 0 42%, rgba(4, 15, 43, 0.24) 62%, rgba(4, 15, 43, 0.02)),
-    var(--visual-sheet-image);
-  background-position: center center, var(--visual-sheet-position);
-  background-repeat: no-repeat;
-  background-size: 100% 100%, var(--visual-sheet-size);
-  opacity: 0.52;
-  mix-blend-mode: screen;
+  background: radial-gradient(circle at 82% 62%, var(--visual-accent-soft), transparent 58%);
+  opacity: 0.56;
 }
 
 .visual-card:hover {
@@ -4144,10 +4227,22 @@ if (import.meta.hot) {
 .visual-sparkline__line {
   fill: none;
   stroke: #44e1ff;
-  stroke-width: 3;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 6px rgba(68, 225, 255, 0.72));
+  filter: drop-shadow(0 0 6px rgba(68, 225, 255, 0.56));
+}
+
+.visual-sparkline__flow {
+  fill: none;
+  stroke: #e8fcff;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 34 240;
+  stroke-dashoffset: 274;
+  filter: drop-shadow(0 0 8px #44e1ff);
+  animation: sparklineFlow 2.6s linear infinite;
 }
 
 .visual-sparkline circle {
@@ -4265,6 +4360,35 @@ if (import.meta.hot) {
   border-radius: 999px;
   background: rgba(88, 172, 255, 0.22);
   box-shadow: inset 0 0 0 1px rgba(180, 224, 255, 0.08);
+  animation: slotScanWave 2.8s ease-in-out infinite;
+}
+
+.channel-slots i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.channel-slots i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+.channel-slots i:nth-child(4) {
+  animation-delay: 0.75s;
+}
+
+.channel-slots i:nth-child(5) {
+  animation-delay: 1s;
+}
+
+.channel-slots i:nth-child(6) {
+  animation-delay: 1.25s;
+}
+
+.channel-slots i:nth-child(7) {
+  animation-delay: 1.5s;
+}
+
+.channel-slots i:nth-child(8) {
+  animation-delay: 1.75s;
 }
 
 .channel-slots i.is-green {
@@ -4324,6 +4448,30 @@ if (import.meta.hot) {
   box-shadow: 0 0 10px rgba(79, 240, 179, 0.34);
 }
 
+.flow-bars span:nth-child(2) i {
+  animation-delay: 0.2s;
+}
+
+.flow-bars span:nth-child(3) i {
+  animation-delay: 0.4s;
+}
+
+.flow-bars span:nth-child(4) i {
+  animation-delay: 0.6s;
+}
+
+.flow-bars span:nth-child(5) i {
+  animation-delay: 0.8s;
+}
+
+.flow-bars span:nth-child(6) i {
+  animation-delay: 1s;
+}
+
+.flow-bars span:nth-child(7) i {
+  animation-delay: 1.2s;
+}
+
 .flow-bars em {
   grid-column: 1 / -1;
   overflow: hidden;
@@ -4350,10 +4498,35 @@ if (import.meta.hot) {
   0%,
   100% {
     filter: brightness(1);
+    transform: scaleY(1);
   }
 
   50% {
     filter: brightness(1.45);
+    transform: scaleY(1.12);
+  }
+}
+
+@keyframes sparklineFlow {
+  from {
+    stroke-dashoffset: 274;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes slotScanWave {
+  0%,
+  100% {
+    opacity: 0.68;
+    filter: brightness(1);
+  }
+
+  45% {
+    opacity: 1;
+    filter: brightness(1.38);
   }
 }
 
@@ -4558,6 +4731,33 @@ if (import.meta.hot) {
     min-height: 38px;
     padding: 0 9px;
   }
+}
+
+.empty-video__door {
+  display: none;
+}
+
+.screen-skin-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(87, 209, 255, 0.32);
+  border-radius: 4px;
+  color: #cef1ff;
+  background: rgba(8, 31, 75, 0.72);
+  font-family: var(--admin-font-sans, inherit);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.screen-skin-toggle:hover {
+  border-color: rgba(87, 209, 255, 0.68);
+  color: #ffffff;
+  background: rgba(20, 62, 134, 0.86);
 }
 
 @media (max-width: 420px) {

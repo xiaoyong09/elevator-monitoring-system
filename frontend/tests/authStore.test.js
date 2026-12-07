@@ -6,6 +6,7 @@ const apiPost = vi.fn()
 
 const sessionState = {
   operatorToken: '',
+  adminSessionToken: '',
   operatorName: '',
 }
 
@@ -17,6 +18,10 @@ vi.mock('../src/utils/api', () => ({
   getOperatorToken: () => sessionState.operatorToken,
   setOperatorToken: (token) => {
     sessionState.operatorToken = token || ''
+  },
+  getAdminSessionToken: () => sessionState.adminSessionToken,
+  setAdminSessionToken: (token) => {
+    sessionState.adminSessionToken = token || ''
   },
 }))
 

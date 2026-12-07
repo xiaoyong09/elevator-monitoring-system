@@ -17,11 +17,28 @@ from backend.services.auth_service import require_write_access
 from backend.api.voice_lab import router as voice_lab_router
 from backend.api.smoking import router as smoking_router
 from backend.api.project_access import router as project_access_router
+from backend.api.hot_update import router as hot_update_router
+from backend.api.commercial_ops import router as commercial_ops_router
+from backend.api.ai_mcp import router as ai_mcp_router
+from backend.core.ebike_detector import EBikeService
+from backend.services.ai_llm_service import AiLlmService
+from backend.services.admin_rbac_service import AdminRbacService
+from backend.services.escalation_channel_service import (
+    EscalationChannelService,
+    process_overdue_alarm_escalations,
+)
+from backend.services.fleet_ops_service import FleetOpsService
+from backend.services.host_watchdog_service import HostWatchdogService
+from backend.services.hot_update_service import HotUpdateService
+from backend.services.license_service import LicenseService
+from backend.services.mcp_server_service import McpServerService
+from backend.services.model_hot_update_service import ModelHotUpdateService
 from backend.services.project_access_guard import ProjectAccessGuard
 from backend.services.runtime_health import RuntimeHealth
+from backend.services.storage_maintenance_service import StorageMaintenanceService
+from backend.utils.secret_vault import SecretVault
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
-from fastapi.staticfiles import StaticFiles
 from fastapi.concurrency import run_in_threadpool
 import uvicorn
 
@@ -204,6 +221,7 @@ async def lifespan(app: FastAPI):
     if callable(start_alarm_post_processor):
         start_alarm_post_processor()
     app_loop = asyncio.get_running_loop()
+    last_ebike_ai_stamp: dict[str, Any] = {}
 
     async def on_alarm_created(event):
         runtime = get_runtime_optional(app)
@@ -242,10 +260,55 @@ async def lifespan(app: FastAPI):
     async def on_stats_published(elevator_id, stats):
         active = get_runtime_optional(app)
         voice = active.voice_service if active else voice_service
+        active_alarm = active.alarm_service if active else alarm_service
+        active_elevator_svc = active.elevator_service if active else elevator_service
         state = stats.get('state') or {}
         if (voice and getattr(voice, '_dispatcher', None)
                 and state.get('door_evidence_state') == 'open' and state.get('is_door_locked')):
             voice._dispatcher.cancel(f'formal:{elevator_id}')
+
+        occupancy_ai = (stats.get('occupancy') or {}).get('ai') or {}
+        if occupancy_ai and occupancy_ai.get('status') == 'inferred' and occupancy_ai.get('detections'):
+            stamp = (occupancy_ai.get('updated_at'), occupancy_ai.get('submitted_at'))
+            if stamp != last_ebike_ai_stamp.get(elevator_id):
+                last_ebike_ai_stamp[elevator_id] = stamp
+                ai_detections = occupancy_ai.get('detections') or []
+            else:
+                ai_detections = []
+        else:
+            ai_detections = (stats.get('ai_vision') or {}).get('detections') or []
+        ebike_svc = getattr(app.state, 'ebike_service', None)
+        if ai_detections and ebike_svc is not None:
+            from backend.models.alarm import AlarmType
+
+            target_el = active_elevator_svc.get_elevator(elevator_id) if active_elevator_svc else None
+            ebike_res = await run_in_threadpool(
+                lambda: ebike_svc.process_detections(
+                    elevator_id,
+                    ai_detections,
+                    elevator_name=getattr(target_el, 'name', elevator_id) if target_el else elevator_id,
+                )
+            )
+            if ebike_res.get('triggered'):
+                if ebike_res.get('voice_deterrence') and voice:
+                    msg = ebike_res.get('voice_message') or '检测到电动车进入电梯，请立即推出'
+                    try:
+                        await run_in_threadpool(lambda: voice.speak(msg, elevator=target_el))
+                    except Exception:
+                        pass
+                if active_alarm and target_el:
+                    has_open = await run_in_threadpool(
+                        lambda: active_alarm.check_alarm_exists(elevator_id, AlarmType.EBIKE)
+                    )
+                    if not has_open:
+                        await run_in_threadpool(
+                            lambda: active_alarm.create_ebike_alarm(
+                                target_el,
+                                description=ebike_res.get('voice_message') or '检测到电动车进入轿厢',
+                                detections=ebike_res.get('detections') or [],
+                            )
+                        )
+
         await push_stats(elevator_id, stats)
 
     async def on_notification_published(elevator_id, notification_type):
@@ -290,6 +353,24 @@ async def lifespan(app: FastAPI):
     )
     bind_runtime(app, runtime)
     bind_fallback_runtime(runtime)
+    app.state.hot_update_service = HotUpdateService(
+        runtime_root=RUNTIME_ROOT,
+        bundled_frontend_dist=FRONTEND_DIST,
+        config_path=config_path,
+    )
+    app.state.secret_vault = SecretVault(RUNTIME_ROOT)
+    app.state.storage_maintenance_service = StorageMaintenanceService(
+        RUNTIME_ROOT,
+        db_path=getattr(db_service, "db_path", RUNTIME_ROOT / "data" / "elevator.db"),
+        config_path=config_path,
+    )
+    app.state.admin_rbac_service = AdminRbacService(getattr(db_service, "db_path", RUNTIME_ROOT / "data" / "elevator.db"))
+    app.state.ebike_service = EBikeService(RUNTIME_ROOT)
+    app.state.escalation_channel_service = EscalationChannelService(RUNTIME_ROOT, vault=app.state.secret_vault)
+    app.state.license_service = LicenseService(RUNTIME_ROOT)
+    app.state.host_watchdog_service = HostWatchdogService(RUNTIME_ROOT, vault=app.state.secret_vault)
+    app.state.fleet_ops_service = FleetOpsService(RUNTIME_ROOT)
+    app.state.model_hot_update_service = ModelHotUpdateService(RUNTIME_ROOT, resource_root=RESOURCE_ROOT)
     from backend.services.project_notifications import ProjectNotificationWorker
     if getattr(db_service, 'project_access', None) is not None:
         runtime.project_notifications = ProjectNotificationWorker(db_service.project_access)
@@ -350,6 +431,30 @@ async def lifespan(app: FastAPI):
 
     auto_reminder_task = asyncio.create_task(run_work_order_auto_reminders())
 
+    commercial_maintenance_stop = asyncio.Event()
+
+    async def run_commercial_maintenance_loop():
+        while not commercial_maintenance_stop.is_set():
+            try:
+                await run_in_threadpool(app.state.storage_maintenance_service.maybe_run_scheduled)
+                active_cnt = sum(
+                    1
+                    for e in elevator_service.get_all_elevators()
+                    if elevator_service.is_monitor_running(e.id)
+                )
+                await run_in_threadpool(lambda: app.state.host_watchdog_service.maybe_send_heartbeat(active_monitors=active_cnt))
+                await run_in_threadpool(
+                    lambda: process_overdue_alarm_escalations(alarm_service, app.state.escalation_channel_service)
+                )
+            except Exception as exc:
+                print(f"[WARN] 商用运维后台任务异常: {exc}")
+            try:
+                await asyncio.wait_for(commercial_maintenance_stop.wait(), timeout=60.0)
+            except asyncio.TimeoutError:
+                continue
+
+    commercial_maintenance_task = asyncio.create_task(run_commercial_maintenance_loop())
+
     elevators = elevator_service.get_all_elevators()
     if elevators:
         print(f"[INFO] 找到 {len(elevators)} 部电梯")
@@ -376,10 +481,19 @@ async def lifespan(app: FastAPI):
     if runtime and runtime.project_notifications:
         await run_in_threadpool(runtime.project_notifications.stop)
     auto_reminder_stop.set()
+    commercial_maintenance_stop.set()
     try:
         await auto_reminder_task
     except asyncio.CancelledError:
         pass
+    try:
+        await asyncio.wait_for(commercial_maintenance_task, timeout=3.0)
+    except (asyncio.CancelledError, asyncio.TimeoutError):
+        commercial_maintenance_task.cancel()
+        try:
+            await commercial_maintenance_task
+        except asyncio.CancelledError:
+            pass
     if active_elevator_service:
         active_elevator_service.shutdown()
     if active_alarm_service:
@@ -419,13 +533,26 @@ app.include_router(elevator_lifecycle_router)
 app.include_router(wechat_router)
 app.include_router(validation_router)
 app.include_router(project_access_router)
+app.include_router(hot_update_router)
+app.include_router(commercial_ops_router)
+app.include_router(ai_mcp_router)
 
 dist_dir = FRONTEND_DIST
-if dist_dir.exists():
-    assets_dir = dist_dir / "assets"
-    if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
-    app.mount("/static", StaticFiles(directory=str(dist_dir)), name="static")
+app.state.hot_update_service = HotUpdateService(
+    runtime_root=RUNTIME_ROOT,
+    bundled_frontend_dist=FRONTEND_DIST,
+    config_path=CONFIG_PATH,
+)
+app.state.secret_vault = SecretVault(RUNTIME_ROOT)
+app.state.storage_maintenance_service = StorageMaintenanceService(RUNTIME_ROOT, config_path=CONFIG_PATH)
+app.state.ebike_service = EBikeService(RUNTIME_ROOT)
+app.state.escalation_channel_service = EscalationChannelService(RUNTIME_ROOT, vault=app.state.secret_vault)
+app.state.license_service = LicenseService(RUNTIME_ROOT)
+app.state.host_watchdog_service = HostWatchdogService(RUNTIME_ROOT, vault=app.state.secret_vault)
+app.state.fleet_ops_service = FleetOpsService(RUNTIME_ROOT)
+app.state.model_hot_update_service = ModelHotUpdateService(RUNTIME_ROOT, resource_root=RESOURCE_ROOT)
+app.state.ai_llm_service = AiLlmService(RUNTIME_ROOT, vault=app.state.secret_vault)
+app.state.mcp_server_service = McpServerService(RUNTIME_ROOT, vault=app.state.secret_vault)
 
 FIELD_DOCS = {
     "rtsp-runbook": RESOURCE_ROOT / "docs" / "rtsp-field-runbook.md",
@@ -434,10 +561,47 @@ FIELD_DOCS = {
 }
 
 
+def get_active_frontend_dist() -> Path:
+    service = getattr(app.state, "hot_update_service", None)
+    if service is not None:
+        return service.get_active_frontend_dist()
+    return dist_dir
+
+
+def _resolve_dist_subfile(base_dir: Path, relative_path: str) -> Path | None:
+    normalized = str(relative_path or "").strip().lstrip("/\\")
+    if not normalized:
+        return None
+    resolved_base = base_dir.resolve()
+    target = (resolved_base / normalized).resolve()
+    if not target.is_relative_to(resolved_base) or not target.is_file():
+        return None
+    return target
+
+
+@app.get("/assets/{asset_path:path}", include_in_schema=False)
+async def serve_frontend_asset(asset_path: str):
+    active_dist = get_active_frontend_dist()
+    target = _resolve_dist_subfile(active_dist / "assets", asset_path)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return FileResponse(str(target))
+
+
+@app.get("/static/{static_path:path}", include_in_schema=False)
+async def serve_frontend_static(static_path: str):
+    active_dist = get_active_frontend_dist()
+    target = _resolve_dist_subfile(active_dist, static_path)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return FileResponse(str(target))
+
+
 def serve_frontend_index():
-    index_file = dist_dir / "index.html"
+    active_dist = get_active_frontend_dist()
+    index_file = active_dist / "index.html"
     if index_file.exists():
-        return FileResponse(str(index_file))
+        return FileResponse(str(index_file), headers={"Cache-Control": "no-cache"})
     raise HTTPException(status_code=404, detail="frontend build not found")
 
 
@@ -445,7 +609,8 @@ def serve_frontend_index():
 async def root():
     """返回前端页面或 API 信息"""
 
-    if dist_dir.exists():
+    active_dist = get_active_frontend_dist()
+    if (active_dist / "index.html").exists():
         return serve_frontend_index()
     return {
         "name": "电梯智能监测与语音交互系统",
@@ -461,12 +626,16 @@ def build_system_health_payload() -> dict:
     active_alarm_service = runtime.alarm_service if runtime and runtime.alarm_service is not None else alarm_service
     active_voice_service = runtime.voice_service if runtime and runtime.voice_service is not None else voice_service
     active_elevator_service = runtime.elevator_service if runtime and runtime.elevator_service is not None else elevator_service
+    hot_update_service = getattr(app.state, "hot_update_service", None)
+    hot_status = hot_update_service.get_status() if hot_update_service is not None else {}
 
     return {
         "status": "healthy",
         **(app.state.runtime_health.snapshot() if hasattr(app.state, 'runtime_health') else {}),
         'database_diagnostics': active_db_service.diagnostics() if callable(getattr(active_db_service, 'diagnostics', None)) else {},
         "release": os.environ.get("ELEVATOR_MONITOR_RELEASE", "source"),
+        "frontend_hot_update_active": bool(hot_status.get("frontend_hot_update_active")),
+        "frontend_version": (hot_status.get("active_frontend") or {}).get("version") or "bundled",
         "services": {
             "database": active_db_service is not None,
             "alarm": active_alarm_service is not None,
@@ -557,7 +726,7 @@ async def get_field_doc(doc_key: str):
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
-    favicon_path = dist_dir / "favicon.ico"
+    favicon_path = get_active_frontend_dist() / "favicon.ico"
     if favicon_path.exists():
         return FileResponse(str(favicon_path))
     return Response(status_code=204)
@@ -565,7 +734,8 @@ async def favicon():
 
 @app.get("/{full_path:path}", include_in_schema=False)
 async def spa_fallback(full_path: str):
-    if not dist_dir.exists():
+    active_dist = get_active_frontend_dist()
+    if not active_dist.exists():
         raise HTTPException(status_code=404, detail="Not Found")
 
     if full_path.startswith(("api/", "docs", "redoc", "openapi.json", "assets/", "static/")):

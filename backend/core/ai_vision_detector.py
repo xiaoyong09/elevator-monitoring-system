@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 import os
 import queue
 import threading
@@ -13,6 +14,7 @@ import numpy as np
 from .roi_manager import ROI
 from ..utils.opencv_compat import load_onnx_net, normalize_dnn_engine
 from .evidence_consensus import ai_observation_time
+from .onnx_runtime_backend import detect_accelerator_capabilities
 from .person_count_review import PersonCountReview
 
 
@@ -127,6 +129,7 @@ class AIVisionDetector:
             'reviewed_person_count': result.get('reviewed_person_count') if fresh else None,
             'count_candidate': result.get('count_candidate') if fresh else None,
             'count_review_pending': bool(result.get('count_review_pending', True)) if fresh else True,
+            'accelerators': detect_accelerator_capabilities(),
         }
 
     def update(
@@ -195,7 +198,12 @@ class AIVisionDetector:
                 with self._lock:
                     if job.get("generation") != self._generation:
                         continue
-                    detections = self._apply_lightweight_tracking(detections, now=time.time())
+                    crop_shape = job["crop"].shape[:2] if job.get("crop") is not None else None
+                    detections = self._apply_lightweight_tracking(
+                        detections,
+                        now=time.time(),
+                        roi_shape=crop_shape,
+                    )
                     self._latest_result = self._build_detection_result(
                         detections, inference_ms=inference_ms,
                         submitted_at=job.get("submitted_at"), roi=job.get("roi"),
@@ -357,49 +365,253 @@ class AIVisionDetector:
             )
         return detections[: max(1, int(self.config.max_detections or 20))]
 
-    def _apply_lightweight_tracking(self, detections: list[dict[str, Any]], *, now: Optional[float] = None) -> list[dict[str, Any]]:
+    def _apply_lightweight_tracking(
+        self,
+        detections: list[dict[str, Any]],
+        *,
+        now: Optional[float] = None,
+        roi_shape: Optional[tuple[int, int]] = None,
+    ) -> list[dict[str, Any]]:
         timestamp = float(time.time() if now is None else now)
         matched_track_ids: set[int] = set()
-        tracked: list[dict[str, Any]] = []
+        results: dict[int, dict[str, Any]] = {}
 
-        for detection in detections:
-            box = detection.get("box") or {}
+        high_indices: list[int] = []
+        low_indices: list[int] = []
+        for idx, detection in enumerate(detections):
+            if self._is_high_score_detection(detection):
+                high_indices.append(idx)
+            else:
+                low_indices.append(idx)
+
+        # Stage 1: match high-confidence detections against all active tracks.
+        stage1_matches, unmatched_high = self._greedy_match_tracks(
+            detections,
+            high_indices,
+            candidate_track_ids=list(self._tracks.keys()),
+            timestamp=timestamp,
+            roi_shape=roi_shape,
+            stage=1,
+        )
+        for idx, track_id in stage1_matches:
+            matched_track_ids.add(track_id)
+            results[idx] = self._update_matched_track(
+                track_id, detections[idx], timestamp=timestamp, recovered_by_low_score=False
+            )
+
+        # Stage 2: recover briefly occluded / crouching tracks via lower-score boxes.
+        remaining_tracks = [tid for tid in self._tracks.keys() if tid not in matched_track_ids]
+        stage2_matches, unmatched_low = self._greedy_match_tracks(
+            detections,
+            low_indices,
+            candidate_track_ids=remaining_tracks,
+            timestamp=timestamp,
+            roi_shape=roi_shape,
+            stage=2,
+        )
+        for idx, track_id in stage2_matches:
+            matched_track_ids.add(track_id)
+            results[idx] = self._update_matched_track(
+                track_id, detections[idx], timestamp=timestamp, recovered_by_low_score=True
+            )
+
+        # Unmatched high-score detections start tentative tracks; isolated low-score
+        # noise never initiates or confirms a phantom track on its own.
+        for idx in unmatched_high:
+            detection = detections[idx]
+            box = dict(detection.get("box") or {})
             center = self._box_center(box)
             class_id = int(detection.get("class_id", -1))
-            track_id = self._match_track(class_id, center, matched_track_ids)
-            if track_id is None:
-                track_id = self._next_track_id
-                self._next_track_id += 1
-                self._tracks[track_id] = {
-                    "class_id": class_id,
-                    "center": center,
-                    "previous_center": center,
-                    "first_seen": timestamp,
-                    "last_seen": timestamp,
-                    "hits": 1,
-                }
-            else:
-                previous_center = self._tracks[track_id].get("center", center)
-                previous_seen = float(self._tracks[track_id].get("last_seen", timestamp) or timestamp)
-                elapsed = max(0.001, timestamp - previous_seen)
-                self._tracks[track_id]["center"] = center
-                self._tracks[track_id]["previous_center"] = previous_center
-                self._tracks[track_id]["last_seen"] = timestamp
-                self._tracks[track_id]["hits"] = int(self._tracks[track_id].get("hits", 0) or 0) + 1
-                self._tracks[track_id]["speed"] = round(self._distance(center, previous_center) / elapsed, 2)
-
+            track_id = self._next_track_id
+            self._next_track_id += 1
+            self._tracks[track_id] = {
+                "class_id": class_id,
+                "box": box,
+                "center": center,
+                "previous_center": center,
+                "velocity": (0.0, 0.0),
+                "first_seen": timestamp,
+                "last_seen": timestamp,
+                "hits": 1,
+                "speed": 0.0,
+            }
             matched_track_ids.add(track_id)
-            first_seen = float(self._tracks[track_id].get("first_seen", timestamp) or timestamp)
             item = dict(detection)
             item["track_id"] = track_id
-            item["dwell_seconds"] = round(max(0.0, timestamp - first_seen), 2)
-            item["track_hits"] = int(self._tracks[track_id].get("hits", 1) or 1)
-            item["track_confirmed"] = bool(item["track_hits"] >= 2)
-            item["track_speed"] = float(self._tracks[track_id].get("speed", 0.0) or 0.0)
-            tracked.append(item)
+            item["dwell_seconds"] = 0.0
+            item["track_hits"] = 1
+            item["track_confirmed"] = False
+            item["track_speed"] = 0.0
+            item["recovered_by_low_score"] = False
+            results[idx] = item
+
+        for idx in unmatched_low:
+            item = dict(detections[idx])
+            item["track_id"] = None
+            item["dwell_seconds"] = 0.0
+            item["track_hits"] = 0
+            item["track_confirmed"] = False
+            item["track_speed"] = 0.0
+            item["recovered_by_low_score"] = False
+            results[idx] = item
 
         self._prune_tracks(timestamp, keep_ids=matched_track_ids)
-        return tracked
+        return [results[idx] for idx in range(len(detections))]
+
+    def _is_high_score_detection(self, detection: dict[str, Any]) -> bool:
+        class_id = int(detection.get("class_id", -1))
+        confidence = float(detection.get("confidence", 0.0) or 0.0)
+        if class_id in set(self.config.person_class_ids):
+            return confidence >= float(self.config.person_confirm_threshold)
+        return confidence >= max(float(self.config.confidence_threshold), 0.50)
+
+    def _greedy_match_tracks(
+        self,
+        detections: list[dict[str, Any]],
+        det_indices: list[int],
+        *,
+        candidate_track_ids: list[int],
+        timestamp: float,
+        roi_shape: Optional[tuple[int, int]],
+        stage: int,
+    ) -> tuple[list[tuple[int, int]], list[int]]:
+        if not det_indices or not candidate_track_ids:
+            return [], list(det_indices)
+
+        scored_pairs: list[tuple[float, int, int]] = []
+        for idx in det_indices:
+            detection = detections[idx]
+            det_box = detection.get("box") or {}
+            class_id = int(detection.get("class_id", -1))
+            for track_id in candidate_track_ids:
+                track = self._tracks.get(track_id)
+                if not track or int(track.get("class_id", -1)) != class_id:
+                    continue
+                elapsed = max(0.0, timestamp - float(track.get("last_seen", timestamp) or timestamp))
+                score = self._match_pair_score(det_box, track, elapsed, roi_shape=roi_shape, stage=stage)
+                if score is not None:
+                    scored_pairs.append((score, idx, track_id))
+
+        scored_pairs.sort(key=lambda entry: entry[0], reverse=True)
+        used_dets: set[int] = set()
+        used_tracks: set[int] = set()
+        matches: list[tuple[int, int]] = []
+        for _, idx, track_id in scored_pairs:
+            if idx in used_dets or track_id in used_tracks:
+                continue
+            used_dets.add(idx)
+            used_tracks.add(track_id)
+            matches.append((idx, track_id))
+
+        unmatched = [idx for idx in det_indices if idx not in used_dets]
+        return matches, unmatched
+
+    def _match_pair_score(
+        self,
+        det_box: dict[str, Any],
+        track: dict[str, Any],
+        elapsed: float,
+        *,
+        roi_shape: Optional[tuple[int, int]],
+        stage: int,
+    ) -> Optional[float]:
+        track_box = track.get("box") or {}
+        pred_box = self._predict_box(track, elapsed)
+        iou = max(self._box_iou(det_box, track_box), self._box_iou(det_box, pred_box))
+
+        det_center = self._box_center(det_box)
+        track_center = track.get("center", det_center)
+        pred_center = self._box_center(pred_box) if pred_box else track_center
+        min_dist = min(self._distance(det_center, track_center), self._distance(det_center, pred_center))
+
+        det_w = float(det_box.get("width", 0.0) or 0.0)
+        det_h = float(det_box.get("height", 0.0) or 0.0)
+        trk_w = float(track_box.get("width", 0.0) or 0.0)
+        trk_h = float(track_box.get("height", 0.0) or 0.0)
+        if roi_shape and len(roi_shape) >= 2 and roi_shape[0] > 0 and roi_shape[1] > 0:
+            diag = max(100.0, math.hypot(float(roi_shape[1]), float(roi_shape[0])))
+        else:
+            diag = max(120.0, math.hypot(max(det_w, trk_w), max(det_h, trk_h)) * 2.5)
+        norm_dist = min_dist / diag
+
+        max_box_span = max(det_w, det_h, trk_w, trk_h, 32.0)
+        if stage == 1:
+            valid = bool(iou >= 0.15 or (norm_dist <= 0.18 and min_dist <= max(40.0, 1.25 * max_box_span)))
+        else:
+            valid = bool(iou >= 0.20 or norm_dist <= 0.12)
+        if not valid:
+            return None
+        return round(iou * 0.7 + max(0.0, 1.0 - norm_dist / 0.25) * 0.3, 6)
+
+    def _update_matched_track(
+        self,
+        track_id: int,
+        detection: dict[str, Any],
+        *,
+        timestamp: float,
+        recovered_by_low_score: bool,
+    ) -> dict[str, Any]:
+        track = self._tracks[track_id]
+        box = dict(detection.get("box") or {})
+        center = self._box_center(box)
+        previous_center = track.get("center", center)
+        previous_seen = float(track.get("last_seen", timestamp) or timestamp)
+        elapsed = max(0.001, timestamp - previous_seen)
+        vx = (center[0] - previous_center[0]) / elapsed
+        vy = (center[1] - previous_center[1]) / elapsed
+        speed = round(self._distance(center, previous_center) / elapsed, 2)
+
+        track["box"] = box
+        track["center"] = center
+        track["previous_center"] = previous_center
+        track["velocity"] = (vx, vy)
+        track["last_seen"] = timestamp
+        track["hits"] = int(track.get("hits", 0) or 0) + 1
+        track["speed"] = speed
+
+        first_seen = float(track.get("first_seen", timestamp) or timestamp)
+        item = dict(detection)
+        item["track_id"] = track_id
+        item["dwell_seconds"] = round(max(0.0, timestamp - first_seen), 2)
+        item["track_hits"] = int(track["hits"])
+        item["track_confirmed"] = bool(track["hits"] >= 2)
+        item["track_speed"] = float(speed)
+        item["recovered_by_low_score"] = recovered_by_low_score
+        return item
+
+    def _predict_box(self, track: dict[str, Any], elapsed: float) -> dict[str, Any]:
+        box = track.get("box") or {}
+        if not box:
+            return {}
+        dt = min(1.5, max(0.0, float(elapsed or 0.0)))
+        vx, vy = track.get("velocity") or (0.0, 0.0)
+        return {
+            "x": float(box.get("x", 0.0) or 0.0) + float(vx) * dt,
+            "y": float(box.get("y", 0.0) or 0.0) + float(vy) * dt,
+            "width": float(box.get("width", 0.0) or 0.0),
+            "height": float(box.get("height", 0.0) or 0.0),
+        }
+
+    def _box_iou(self, box_a: dict[str, Any], box_b: dict[str, Any]) -> float:
+        ax1 = float(box_a.get("x", 0.0) or 0.0)
+        ay1 = float(box_a.get("y", 0.0) or 0.0)
+        aw = max(0.0, float(box_a.get("width", 0.0) or 0.0))
+        ah = max(0.0, float(box_a.get("height", 0.0) or 0.0))
+        bx1 = float(box_b.get("x", 0.0) or 0.0)
+        by1 = float(box_b.get("y", 0.0) or 0.0)
+        bw = max(0.0, float(box_b.get("width", 0.0) or 0.0))
+        bh = max(0.0, float(box_b.get("height", 0.0) or 0.0))
+        if aw <= 0.0 or ah <= 0.0 or bw <= 0.0 or bh <= 0.0:
+            return 0.0
+        inter_x1 = max(ax1, bx1)
+        inter_y1 = max(ay1, by1)
+        inter_x2 = min(ax1 + aw, bx1 + bw)
+        inter_y2 = min(ay1 + ah, by1 + bh)
+        if inter_x2 <= inter_x1 or inter_y2 <= inter_y1:
+            return 0.0
+        inter_area = (inter_x2 - inter_x1) * (inter_y2 - inter_y1)
+        union_area = aw * ah + bw * bh - inter_area
+        return float(inter_area / max(union_area, 1e-6))
 
     def _match_track(
         self,
@@ -593,6 +805,7 @@ class AIVisionDetector:
             "object_labels": sorted({str(item.get("label") or "") for item in objects if item.get("label")}),
             "max_dwell_seconds": round(max_dwell_seconds, 2),
             "inference_ms": inference_ms,
+            "tracker": "iou_two_stage",
             "preprocessing": "letterbox_lower_detail" if self.config.backend == "opencv_dnn_onnx" else "backend_native",
             "count_scope": "visible_person_detections_not_verified_occupancy_count",
             "submitted_at": submitted_at,

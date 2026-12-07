@@ -1,149 +1,193 @@
 <template>
   <div class="login-page">
-    <main class="login-shell">
-      <section class="login-overview" aria-labelledby="loginTitle">
-        <div class="login-brand">
-          <span class="login-brand__mark">
-            <img :src="iconAssets.brand" alt="" />
-          </span>
-          <div>
-            <strong>电梯监控系统</strong>
-            <small>系统管理员控制台</small>
-          </div>
-        </div>
+    <header class="login-topbar">
+      <div class="login-topbar__nav">
+        <button type="button" class="login-ghost-btn" @click="goAdmin">
+          <span>← 管理后台</span>
+        </button>
+        <button type="button" class="login-ghost-btn" @click="goDashboard">
+          <span>监控大屏</span>
+        </button>
+      </div>
+      <button
+        type="button"
+        class="login-ghost-btn"
+        :title="uiStore.isDarkTheme ? '切换到浅色模式' : '切换到深色模式'"
+        :aria-label="uiStore.isDarkTheme ? '切换到浅色模式' : '切换到深色模式'"
+        @click="uiStore.toggleTheme"
+      >
+        <Sun v-if="uiStore.isDarkTheme" :size="15" />
+        <Moon v-else :size="15" />
+        <span>{{ uiStore.isDarkTheme ? '浅色' : '深色' }}</span>
+      </button>
+    </header>
 
-        <div class="login-copy">
-          <p>管理员授权</p>
-          <h1 id="loginTitle">管理项目、设备与员工权限</h1>
-          <span>管理员使用操作令牌进入后台。启用项目隔离后，后台数据需要管理员授权；员工请使用独立账号登录手机端。</span>
-          <p><router-link to="/m">前往员工手机端 →</router-link></p>
-        </div>
+    <main class="login-card" aria-labelledby="loginTitle">
+      <div class="login-brand">
+        <span class="login-brand__mark">
+          <img :src="iconAssets.brand" alt="" />
+        </span>
+        <h1 id="loginTitle">电梯监控系统</h1>
+        <p>管理员授权登录</p>
+      </div>
 
-        <div class="access-grid" aria-label="授权说明">
-          <div
-            v-for="item in accessNotes"
-            :key="item.label"
-            class="access-note"
+      <div class="login-mode-tabs" role="tablist" aria-label="登录方式">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="loginMode === 'token'"
+          class="login-mode-tab"
+          :class="{ 'is-active': loginMode === 'token' }"
+          @click="loginMode = 'token'; errorMessage = ''"
+        >
+          共享令牌
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="loginMode === 'account'"
+          class="login-mode-tab"
+          :class="{ 'is-active': loginMode === 'account' }"
+          @click="loginMode = 'account'; errorMessage = ''"
+        >
+          管理员账号
+        </button>
+      </div>
+
+      <el-alert
+        v-if="errorMessage"
+        :title="errorMessage"
+        type="error"
+        :closable="false"
+        class="login-alert"
+      />
+      <el-alert
+        v-else-if="authStore.authenticated && !authStore.writeAccess"
+        :title="`当前为只读审计账号 (${authStore.displayName || authStore.username || '审计员'})，请使用可写管理员账号或共享令牌登录`"
+        type="info"
+        :closable="false"
+        class="login-alert"
+      />
+
+      <Transition name="panel-swap" mode="out-in">
+        <el-form v-if="loginMode === 'token'" key="token" class="login-form" label-position="top" @submit.prevent="submitLogin">
+        <el-form-item label="操作人">
+          <el-input
+            v-model="form.operatorName"
+            maxlength="24"
+            size="large"
+            placeholder="姓名（用于操作署名）"
           >
-            <span>{{ item.label }}</span>
-            <strong>{{ item.value }}</strong>
-            <small>{{ item.detail }}</small>
-          </div>
-        </div>
+            <template #prefix>
+              <el-icon><User /></el-icon>
+            </template>
+          </el-input>
+        </el-form-item>
 
-        <div class="redirect-note">
-          <span>登录成功后返回</span>
-          <strong>{{ redirectLabel }}</strong>
-        </div>
-      </section>
+        <el-form-item label="操作令牌">
+          <el-input
+            v-model="form.operatorToken"
+            type="password"
+            size="large"
+            show-password
+            placeholder="输入管理员令牌"
+            @keyup.enter="submitLogin"
+          >
+            <template #prefix>
+              <el-icon><Lock /></el-icon>
+            </template>
+          </el-input>
+        </el-form-item>
 
-      <section class="login-panel" aria-label="写入授权登录">
-        <div class="login-header">
-          <p>当前浏览器</p>
-          <h2>管理员登录</h2>
-          <span>管理员令牌具备全平台权限，请勿分发给项目员工。</span>
-        </div>
+        <el-button
+          type="primary"
+          native-type="submit"
+          size="large"
+          class="login-submit"
+          :loading="submitting"
+        >
+          登录
+        </el-button>
+      </el-form>
 
-        <el-alert
-          v-if="errorMessage"
-          :title="errorMessage"
-          type="error"
-          :closable="false"
-          class="login-alert"
-        />
+      <el-form v-else key="account" class="login-form" label-position="top" @submit.prevent="submitAccountLogin">
+        <el-form-item label="管理员账号">
+          <el-input
+            v-model="accountForm.username"
+            maxlength="64"
+            size="large"
+            placeholder="输入独立管理员账号"
+          >
+            <template #prefix>
+              <el-icon><User /></el-icon>
+            </template>
+          </el-input>
+        </el-form-item>
 
-        <el-form class="login-form" label-position="top" @submit.prevent="submitLogin">
-          <el-form-item label="操作人姓名">
-            <el-input
-              v-model="form.operatorName"
-              maxlength="24"
-              placeholder="用于工单备注和处理记录署名"
-            >
-              <template #prefix>
-                <el-icon><User /></el-icon>
-              </template>
-            </el-input>
-          </el-form-item>
+        <el-form-item label="登录密码">
+          <el-input
+            v-model="accountForm.password"
+            type="password"
+            size="large"
+            show-password
+            placeholder="输入管理员密码"
+            @keyup.enter="submitAccountLogin"
+          >
+            <template #prefix>
+              <el-icon><Lock /></el-icon>
+            </template>
+          </el-input>
+        </el-form-item>
 
-          <el-form-item label="共享操作令牌">
-            <el-input
-              v-model="form.operatorToken"
-              type="password"
-              show-password
-              placeholder="输入当前现场使用的共享令牌"
-              @keyup.enter="submitLogin"
-            >
-              <template #prefix>
-                <el-icon><Lock /></el-icon>
-              </template>
-            </el-input>
-          </el-form-item>
+        <el-button
+          type="primary"
+          native-type="submit"
+          size="large"
+          class="login-submit"
+          :loading="submitting"
+        >
+          账号登录
+        </el-button>
+      </el-form>
+      </Transition>
 
-          <div class="login-actions">
-            <el-button type="primary" :loading="submitting" @click="submitLogin">
-              进入管理后台
-            </el-button>
-            <el-button @click="goDashboard">
-              返回看板
-            </el-button>
-          </div>
-        </el-form>
-
-        <div class="login-hint">
-          令牌仅保存在当前浏览器。本地操作人姓名只用于处置署名，不代表独立账号。
-        </div>
-      </section>
+      <footer class="login-footer">
+        <span>{{ redirectHint }}</span>
+        <router-link to="/m" class="login-mobile-link">员工手机端 →</router-link>
+      </footer>
     </main>
+
+    <div class="login-spacer" aria-hidden="true"></div>
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Lock,
-  User,
-} from '@element-plus/icons-vue'
+import { Lock, User } from '@element-plus/icons-vue'
+import { Moon, Sun } from '@lucide/vue'
 
 import { useAuthStore } from '../stores/auth'
+import { useUiStore } from '../stores/ui'
+import { getSafeRedirectTarget, resolveAdminReturnTarget } from '../utils/loginNavigation'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const uiStore = useUiStore()
 
 const iconAssets = {
-  brand: '/assets/generated-icons/brand-shield.png',
+  brand: '/assets/generated-icons/brand-shield.png?v=2',
 }
 
-const accessNotes = [
-  {
-    label: '授权范围',
-    value: '配置、工单、责任人',
-    detail: '管理员可管理全平台数据',
-  },
-  {
-    label: '会话存储',
-    value: '仅当前浏览器',
-    detail: '可主动退出并清除本地令牌',
-  },
-  {
-    label: '处置署名',
-    value: '使用操作人姓名',
-    detail: '用于工单备注和审计记录',
-  },
-]
-
-function getSafeRedirectTarget(value, fallback = '/') {
-  const normalized = String(value || '').trim()
-  if (!normalized || !normalized.startsWith('/') || normalized.startsWith('//')) {
-    return fallback
-  }
-  return normalized
-}
-
+const loginMode = ref('token')
 const form = reactive({
   operatorName: authStore.currentOperatorName || '',
   operatorToken: '',
+})
+const accountForm = reactive({
+  username: '',
+  password: '',
 })
 
 const submitting = ref(false)
@@ -156,12 +200,25 @@ const redirectLabel = computed(() => {
     '/settings': '系统配置',
     '/work-orders': '工单管理',
     '/alarms': '告警记录',
-    '/assignees': '责任人管理',
-    '/lifecycle': '生命周期管理',
-    '/elevators': '设备管理',
+    '/assignees': '责任人档案',
+    '/lifecycle': '生命周期',
+    '/elevators': '电梯台账',
+    '/audit': '审计日志',
+    '/project-access': '项目与员工',
+    '/voice-lab': '语音联调',
   }
 
   return knownTargets[target] || target
+})
+
+const redirectHint = computed(() => {
+  if (authStore.authenticated && !authStore.writeAccess) {
+    return '当前账号无修改权限'
+  }
+  const target = getSafeRedirectTarget(route.query.redirect, '/')
+  return route.query.redirect && target !== '/'
+    ? `登录后前往 ${redirectLabel.value}`
+    : '仅在当前浏览器生效'
 })
 
 const submitLogin = async () => {
@@ -169,12 +226,12 @@ const submitLogin = async () => {
   const operatorToken = form.operatorToken.trim()
 
   if (!operatorName) {
-    errorMessage.value = '请先填写当前操作人姓名。'
+    errorMessage.value = '请先填写操作人姓名。'
     return
   }
 
   if (!operatorToken) {
-    errorMessage.value = '请输入共享操作令牌。'
+    errorMessage.value = '请输入操作令牌。'
     return
   }
 
@@ -186,11 +243,52 @@ const submitLogin = async () => {
     await router.replace(getSafeRedirectTarget(route.query.redirect, '/'))
   } catch (e) {
     errorMessage.value = e?.response?.status === 401
-      ? '共享操作令牌不正确，请重新输入。'
+      ? '操作令牌不正确，请重新输入。'
       : '登录失败，请稍后重试。'
   } finally {
     submitting.value = false
   }
+}
+
+const submitAccountLogin = async () => {
+  const username = accountForm.username.trim()
+  const password = accountForm.password
+  if (!username || !password) {
+    errorMessage.value = '请填写管理员账号和密码。'
+    return
+  }
+  submitting.value = true
+  errorMessage.value = ''
+  try {
+    const status = await authStore.loginAccount({ username, password })
+    const target = getSafeRedirectTarget(route.query.redirect, '/')
+    if (!status.writeAccess) {
+      await router.replace('/')
+    } else {
+      await router.replace(target)
+    }
+  } catch (e) {
+    const status = e?.response?.status
+    if (status === 429) {
+      errorMessage.value = '尝试次数过多，请 15 分钟后再试。'
+    } else if (status === 401) {
+      errorMessage.value = '管理员账号或密码不正确。'
+    } else {
+      errorMessage.value = '登录失败，请稍后重试。'
+    }
+  } finally {
+    submitting.value = false
+  }
+}
+
+const goAdmin = async () => {
+  const historyBack = typeof window !== 'undefined' ? window.history.state?.back : ''
+  const target = resolveAdminReturnTarget({
+    redirect: route.query.redirect,
+    historyBack,
+    resolveRoute: (path) => router.resolve(path),
+  })
+  await router.replace(target)
 }
 
 const goDashboard = async () => {
@@ -201,198 +299,146 @@ const goDashboard = async () => {
 <style scoped>
 .login-page {
   min-height: 100svh;
+  overflow-x: clip;
   display: grid;
-  place-items: center;
-  padding: clamp(24px, 4vw, 48px);
-  background: #f5f7fb;
-  color: #172033;
-  overflow-x: hidden;
-}
-
-.login-shell {
-  width: min(100%, 1120px);
-  min-height: min(720px, calc(100svh - 48px));
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(360px, 440px);
-  border: 1px solid #dfe6f1;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 18px 48px rgba(22, 35, 55, 0.08);
-  overflow: hidden;
-}
-
-.login-brand {
-  display: inline-flex;
+  grid-template-rows: auto 1fr auto;
   align-items: center;
+  padding: 0 20px 28px;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 0%, color-mix(in srgb, var(--admin-accent) 7%, transparent), transparent 72%),
+    linear-gradient(180deg, var(--admin-canvas) 0%, var(--admin-bg) 100%);
+  color: var(--admin-text);
+  font-family: var(--admin-font-display);
+  box-sizing: border-box;
+}
+
+.login-topbar {
+  width: min(100%, 1040px);
+  margin: 0 auto;
+  padding: 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
+.login-topbar__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.login-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-base);
+  background: transparent;
+  color: var(--admin-text-soft);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+}
+
+.login-ghost-btn:hover {
+  color: var(--admin-text);
+  border-color: var(--admin-line);
+  background: var(--admin-surface);
+}
+
+.login-card {
+  width: min(100%, 408px);
+  margin: 0 auto;
+  padding: 36px 32px 26px;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  background: var(--admin-surface);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    var(--admin-shadow-lg);
+  box-sizing: border-box;
+}
+
+.login-brand {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
 .login-brand__mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
   overflow: hidden;
-  display: inline-grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border-radius: 8px;
-  background: #eef4ff;
-  box-shadow: inset 0 0 0 1px #d7e3f8;
+  border: 1px solid var(--admin-line-strong);
+  background: var(--admin-surface-raised);
+  box-shadow: var(--admin-shadow-xs);
 }
 
 .login-brand__mark img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.login-brand strong {
-  display: block;
-  color: #13213a;
-  font-size: 17px;
-  line-height: 1.2;
+.login-brand h1 {
+  margin: 4px 0 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--admin-text);
+  line-height: 1.3;
 }
 
-.login-brand small {
-  display: block;
-  margin-top: 4px;
-  color: #69758a;
-  font-size: 12px;
-}
-
-.login-overview {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr auto auto;
-  gap: 32px;
-  padding: clamp(32px, 5vw, 56px);
-  background:
-    linear-gradient(180deg, #fbfdff 0%, #f4f7fb 100%);
-  border-right: 1px solid #e2e8f2;
-}
-
-.login-overview::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: #326dff;
-}
-
-.login-copy {
-  align-self: center;
-  max-width: 560px;
-}
-
-.login-copy p,
-.login-header p {
-  margin: 0 0 10px;
-  color: #326dff;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.login-copy h1 {
+.login-brand p {
   margin: 0;
-  max-width: 620px;
-  color: #111d33;
-  font-size: clamp(32px, 5vw, 54px);
-  line-height: 1.08;
-  font-weight: 820;
-  letter-spacing: 0;
-  overflow-wrap: anywhere;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  color: var(--admin-muted);
 }
 
-.login-copy > span {
-  display: block;
-  max-width: 520px;
-  margin-top: 18px;
-  color: #526070;
-  font-size: 15px;
-  line-height: 1.75;
-}
-
-.access-grid {
+.login-mode-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border: 1px solid var(--admin-line-soft);
+  border-radius: 10px;
+  background: var(--admin-inset);
 }
 
-.access-note {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid #dde5f0;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.78);
+.login-mode-tab {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--admin-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 140ms ease;
 }
 
-.access-note span,
-.redirect-note span {
-  display: block;
-  color: #6b7788;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.access-note strong {
-  display: block;
-  margin-top: 8px;
-  color: #17233a;
-  font-size: 18px;
-  line-height: 1.2;
-}
-
-.access-note small {
-  display: block;
-  margin-top: 8px;
-  color: #6d7a8e;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.redirect-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  border: 1px solid #dfe6f1;
-  border-radius: 8px;
-  background: #fff;
-}
-
-.redirect-note strong {
-  min-width: 0;
-  color: #17233a;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.login-panel {
-  display: grid;
-  align-content: center;
-  gap: 22px;
-  padding: clamp(30px, 4vw, 48px);
-}
-
-.login-header {
-  margin: 0;
-}
-
-.login-header h2 {
-  margin: 0;
-  color: #141f34;
-  font-size: 28px;
-  line-height: 1.2;
-}
-
-.login-header span {
-  display: block;
-  margin-top: 10px;
-  color: #677487;
-  line-height: 1.6;
+.login-mode-tab.is-active {
+  border-color: var(--admin-line);
+  background: var(--admin-surface);
+  color: var(--admin-accent);
+  font-weight: 600;
+  box-shadow: var(--admin-shadow-xs);
 }
 
 .login-alert {
-  margin: 0;
+  margin-bottom: 18px;
 }
 
 .login-form {
@@ -400,162 +446,82 @@ const goDashboard = async () => {
   gap: 4px;
 }
 
-.login-form :deep(.el-form-item) {
-  margin-bottom: 16px;
-}
-
 .login-form :deep(.el-form-item__label) {
-  color: #34415a;
-  font-weight: 700;
+  padding-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--admin-text-soft);
 }
 
 .login-form :deep(.el-input__wrapper) {
-  min-height: 42px;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px #dce4ef inset;
+  height: 42px;
+  background: var(--admin-inset);
+  box-shadow: 0 0 0 1px var(--admin-line) inset;
+  border-radius: var(--radius-md);
+  transition: box-shadow var(--duration-fast);
+}
+
+.login-form :deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px var(--admin-line-strong) inset;
 }
 
 .login-form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #326dff inset, 0 0 0 3px rgba(50, 109, 255, 0.12);
+  box-shadow: 0 0 0 1px var(--admin-accent) inset, var(--admin-shadow-glow);
 }
 
-.login-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 116px;
+.login-submit {
+  width: 100%;
+  height: 42px;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  background: var(--admin-accent);
+  border-color: var(--admin-accent);
+  color: var(--admin-accent-contrast);
+}
+
+.login-submit:hover {
+  background: var(--admin-accent-hover);
+  border-color: var(--admin-accent-hover);
+}
+
+.login-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin-top: 2px;
-}
-
-.login-actions .el-button {
-  min-height: 42px;
-  border-radius: 8px;
-  font-weight: 700;
-}
-
-.login-hint {
+  margin-top: 22px;
   padding-top: 16px;
-  border-top: 1px solid #edf1f6;
-  color: #7a8597;
-  font-size: 13px;
-  line-height: 1.7;
+  border-top: 1px solid var(--admin-line-soft);
+  font-size: 12px;
+  color: var(--admin-muted);
 }
 
-@media (max-width: 1040px) {
-  .login-shell {
-    grid-template-columns: 1fr;
-    min-height: 0;
-  }
-
-  .login-overview {
-    gap: 26px;
-    border-right: 0;
-    border-bottom: 1px solid #e2e8f2;
-  }
-
-  .login-copy {
-    align-self: auto;
-  }
-
-  .login-panel {
-    align-content: start;
-  }
+.login-mobile-link {
+  color: var(--admin-text-soft);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--duration-fast);
 }
 
-@media (max-width: 640px) {
-  .login-page {
-    display: block;
-    padding: 12px;
-    background: #fff;
+.login-mobile-link:hover {
+  color: var(--admin-accent);
+}
+
+.login-spacer {
+  height: 24px;
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 28px 20px 22px;
   }
 
-  .login-shell {
-    display: flex;
+  .login-footer {
     flex-direction: column;
-    min-height: calc(100svh - 24px);
-    border-left: 4px solid #326dff;
-    border-radius: 8px;
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  .login-overview {
-    display: contents;
-  }
-
-  .login-overview::before {
-    display: none;
-  }
-
-  .login-brand,
-  .login-copy,
-  .access-grid,
-  .redirect-note {
-    margin-right: 18px;
-    margin-left: 18px;
-  }
-
-  .login-brand {
-    order: 1;
-    margin-top: 22px;
-  }
-
-  .login-brand__mark {
-    width: 40px;
-    height: 40px;
-  }
-
-  .login-copy {
-    order: 2;
-    margin-top: 18px;
-  }
-
-  .login-copy h1 {
-    font-size: 27px;
-    line-height: 1.18;
-  }
-
-  .login-copy > span {
-    margin-top: 12px;
-    font-size: 14px;
-    line-height: 1.65;
-  }
-
-  .login-panel {
-    order: 3;
-    padding: 20px 18px 22px;
-    border-top: 1px solid #e2e8f2;
-  }
-
-  .access-grid {
-    order: 4;
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin-top: 4px;
-    margin-bottom: 0;
-  }
-
-  .access-note {
-    padding: 13px 14px;
-  }
-
-  .access-note strong {
-    font-size: 16px;
-  }
-
-  .redirect-note {
-    order: 5;
     align-items: flex-start;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 10px;
-    margin-bottom: 20px;
-  }
-
-  .login-actions {
-    grid-template-columns: 1fr;
-  }
-  .login-header h2 {
-    font-size: 24px;
   }
 }
 </style>

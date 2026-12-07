@@ -1,0 +1,20 @@
+# Caddy HTTPS 反向代理模板（自动申请与续签 Let's Encrypt 证书）
+# 使用方式：
+# 1. 将下方 lift.example.com 替换为现场域名（DNS A 记录指向本机公网 IP）
+# 2. 在服务器运行：caddy run --config deploy/tls/Caddyfile
+
+lift.example.com {
+    encode gzip zstd
+
+    # 电梯监控系统前后端与 WebSocket 统一反向代理
+    reverse_proxy 127.0.0.1:8000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+    }
+}
