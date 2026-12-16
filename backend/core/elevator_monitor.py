@@ -41,6 +41,7 @@ from ..utils.opencv_compat import (
     read_capture_size,
 )
 from ..utils.rate_limited_log import RateLimitedPrinter
+from ..utils.preview_cache import PreviewCache
 
 
 @dataclass
@@ -226,6 +227,7 @@ class ElevatorMonitor:
         self._last_event_recorded_at: Optional[datetime] = None
         self._latest_frame: Optional[np.ndarray] = None
         self._sample_lock = threading.RLock()
+        self.preview_cache = PreviewCache()
         self._frame_sequence = 0
         self._decision_sample = None
         self._active_decision_sample = None
@@ -825,7 +827,8 @@ class ElevatorMonitor:
                                processed_at=datetime.now().isoformat(), clock_source='server_capture_time')
         # Freeze the decision inputs before state-machine callbacks fire. Reading
         # _latest_stats here would return the previous processed frame.
-        self._active_decision_sample = dict(**sample_meta, frame=frame.copy(), stats=dict(
+        decision_frame = frame.copy()
+        self._active_decision_sample = dict(**sample_meta, frame=decision_frame, stats=dict(
             sample=sample_meta, door=dict(state=door_state, is_open=is_door_open, evidence_valid=door_evidence_valid,
                 variance=float(door_detection.variance)), motion=motion_stats, occupancy=copy.deepcopy(occupancy_score),
             evidence_consensus=copy.deepcopy(consensus), doorway=copy.deepcopy(doorway_stats),
@@ -898,7 +901,7 @@ class ElevatorMonitor:
             "state": self.state_machine.get_status(),
         }
         with self._sample_lock:
-            self._decision_sample = dict(**sample_meta, frame=frame.copy(), stats=copy.deepcopy(self._latest_stats))
+            self._decision_sample = dict(**sample_meta, frame=decision_frame, stats=copy.deepcopy(self._latest_stats))
         self._emit("on_frame", frame=frame, stats=self._latest_stats)
         self._emit("on_stats", stats=self._latest_stats)
 
@@ -1386,6 +1389,9 @@ class ElevatorMonitor:
     def _handle_frame_success(self, frame: np.ndarray):
         captured_at = datetime.now()
         frame_copy = frame.copy()
+        # History and event buffers share one immutable capture. Public
+        # readers receive their own mutable arrays.
+        frame_copy.setflags(write=False)
         with self._sample_lock:
             self._frame_sequence += 1
             self._latest_frame = frame_copy
@@ -1401,7 +1407,7 @@ class ElevatorMonitor:
                 self._last_event_recorded_at is None
                 or (captured_at - self._last_event_recorded_at).total_seconds() >= self._event_recording_interval
             ):
-                self._event_frame_history.append({"captured_at": captured_at, "frame": frame_copy.copy()})
+                self._event_frame_history.append({"captured_at": captured_at, "frame": frame_copy})
                 self._last_event_recorded_at = captured_at
         self._last_frame_at = captured_at
         self._last_error = None
@@ -1666,13 +1672,17 @@ class ElevatorMonitor:
                     interval_seconds=30.0,
                 )
 
-    def get_latest_frame(self, include_stale: bool = False) -> Optional[np.ndarray]:
+    def preview_sample(self, include_stale: bool = False):
+        """Read-only internal snapshot. Never hold the capture lock while encoding."""
         self._ensure_freshness()
-        if self._latest_frame is None:
-            return None
-        if not include_stale and not self._is_frame_fresh():
-            return None
-        return self._latest_frame
+        with self._sample_lock:
+            if self._latest_frame is None or (not include_stale and not self._is_frame_fresh()):
+                return None, None
+            return self._latest_frame, self._frame_sequence
+
+    def get_latest_frame(self, include_stale: bool = False) -> Optional[np.ndarray]:
+        frame, _ = self.preview_sample(include_stale)
+        return frame.copy() if frame is not None else None
 
     def get_frame_near(self, target_at: Optional[datetime], max_age_seconds: float = 3.0) -> Optional[np.ndarray]:
         if target_at is None or not self._frame_history:

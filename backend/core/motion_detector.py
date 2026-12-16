@@ -84,12 +84,13 @@ class MotionDetector:
             magnitude = magnitude[roi]
             angle = angle[roi]
 
-        valid = magnitude[magnitude < 100]
+        usable = magnitude < 100
+        valid = magnitude[usable]
         if len(valid) == 0:
             return 0.0, 0.0
 
         avg_magnitude = float(np.mean(valid))
-        avg_angle = float(np.mean(angle[magnitude < 100]))
+        avg_angle = float(np.mean(angle[usable]))
         return avg_magnitude, avg_angle
 
     def detect_frame_diff(self, background: np.ndarray, curr_frame: np.ndarray) -> float:
@@ -98,7 +99,7 @@ class MotionDetector:
             return 0.0
 
         bg_gray = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
-        curr_gray = cv2.cvtColor(curr_frame, cv2.COLOR_BGR2GRAY)
+        curr_gray = curr_frame if curr_frame.ndim == 2 else cv2.cvtColor(curr_frame, cv2.COLOR_BGR2GRAY)
 
         diff = cv2.absdiff(bg_gray, curr_gray)
         _, diff_thresh = cv2.threshold(
@@ -113,9 +114,9 @@ class MotionDetector:
         if self.mask is not None:
             roi = self.mask > 0
             masked_diff = diff_thresh[roi]
-            return float(np.sum(masked_diff > 0) / max(masked_diff.size, 1))
+            return float(np.count_nonzero(masked_diff) / max(masked_diff.size, 1))
 
-        return float(np.sum(diff_thresh > 0) / diff_thresh.size)
+        return float(np.count_nonzero(diff_thresh) / diff_thresh.size)
 
     def detect(self, frame: np.ndarray) -> Tuple[bool, dict]:
         """综合判断是否检测到运行状态"""
@@ -129,8 +130,8 @@ class MotionDetector:
             return False, {"flow_mag": 0, "diff_ratio": 0, "confidence": 0}
 
         # prev_gray 已是单通道，直接传给光流计算，避免 BGR↔Gray 冗余转换
-        flow_mag, flow_angle = self.detect_optical_flow(self._prev_gray, frame)
-        diff_ratio = self.detect_frame_diff(self._background, frame)
+        flow_mag, flow_angle = self.detect_optical_flow(self._prev_gray, gray)
+        diff_ratio = self.detect_frame_diff(self._background, gray)
 
         self._flow_history.append(flow_mag)
         self._diff_history.append(diff_ratio)

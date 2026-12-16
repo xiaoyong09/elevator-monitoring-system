@@ -15,6 +15,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 import cv2
 
+from ..utils.preview_cache import PreviewCache
 from ..utils.opencv_compat import (
     CaptureSettings,
     apply_capture_tuning,
@@ -110,6 +111,7 @@ class LivePreviewSource:
         self._clock = clock
 
         self._condition = threading.Condition()
+        self.preview_cache = PreviewCache()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._latest_frame = None

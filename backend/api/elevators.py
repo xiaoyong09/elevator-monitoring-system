@@ -21,6 +21,7 @@ from ..services.audit_service import append_audit_event
 from ..services.auth_service import require_write_access
 from ..services.recognition_profile_service import RecognitionProfileService
 from ..services.validation_workbench_service import ValidationWorkbenchService
+from ..utils.preview_cache import PreviewCache
 
 
 router = APIRouter(prefix="/api/elevators", tags=["电梯管理"])
@@ -174,6 +175,15 @@ def _encode_jpeg_frame(frame, *, max_width: int | None = None, quality: int = 80
     }
 
 
+def _encode_preview(source, marker, frame, *, max_width, quality):
+    cache = getattr(source, "preview_cache", None)
+    if isinstance(cache, PreviewCache) and marker is not None:
+        return cache.encode(marker, frame, _encode_jpeg_frame,
+                            max_width=_normalize_snapshot_max_width(max_width),
+                            quality=_normalize_jpeg_quality(quality))
+    return _encode_jpeg_frame(frame, max_width=max_width, quality=quality)
+
+
 def _monitor_is_running(monitor) -> bool:
     try:
         return bool(monitor and monitor.is_running())
@@ -187,12 +197,13 @@ def generate_mjpeg_stream(monitor, *, max_width: int | None = 960, quality: int 
 
     while _monitor_is_running(monitor):
         try:
-            frame = monitor.get_latest_frame()
-            diagnostics = monitor.get_diagnostics()
+            if isinstance(getattr(monitor, "preview_cache", None), PreviewCache):
+                frame, current_frame_at = monitor.preview_sample()
+            else:
+                frame = monitor.get_latest_frame()
+                current_frame_at = monitor.get_diagnostics().get("last_frame_at")
         except Exception:
             break
-
-        current_frame_at = diagnostics.get("last_frame_at")
 
         if frame is None or not current_frame_at or current_frame_at == last_frame_at:
             time.sleep(0.1)
@@ -203,8 +214,8 @@ def generate_mjpeg_stream(monitor, *, max_width: int | None = 960, quality: int 
         if remaining > 0:
             time.sleep(remaining)
 
-        buffer, _metadata = _encode_jpeg_frame(
-            frame,
+        buffer, _metadata = _encode_preview(
+            monitor, current_frame_at, frame,
             max_width=max_width,
             quality=quality,
         )
@@ -244,8 +255,8 @@ def generate_live_mjpeg_stream(source, *, target_fps: int = 45, max_width: int =
             if remaining > 0:
                 time.sleep(remaining)
 
-            buffer, _metadata = _encode_jpeg_frame(
-                frame,
+            buffer, _metadata = _encode_preview(
+                source, marker, frame,
                 max_width=max_width,
                 quality=quality,
             )
@@ -660,8 +671,12 @@ async def get_elevator_snapshot(
             404,
         )
 
+    marker = None
     try:
-        frame = monitor.get_latest_frame(include_stale=include_stale)
+        if isinstance(getattr(monitor, "preview_cache", None), PreviewCache):
+            frame, marker = monitor.preview_sample(include_stale)
+        else:
+            frame = monitor.get_latest_frame(include_stale=include_stale)
     except TypeError:
         try:
             frame = monitor.get_latest_frame()
@@ -700,8 +715,8 @@ async def get_elevator_snapshot(
 
     try:
         buffer, metadata = await run_in_threadpool(
-            _encode_jpeg_frame,
-            frame,
+            _encode_preview,
+            monitor, marker, frame,
             max_width=max_width,
             quality=quality,
         )

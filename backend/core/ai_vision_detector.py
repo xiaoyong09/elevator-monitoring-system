@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 import math
 import os
 import queue
 import threading
 import time
+import weakref
 from typing import Any, Optional
 
 import cv2
@@ -14,7 +16,7 @@ import numpy as np
 from .roi_manager import ROI
 from ..utils.opencv_compat import load_onnx_net, normalize_dnn_engine
 from .evidence_consensus import ai_observation_time
-from .onnx_runtime_backend import detect_accelerator_capabilities
+from .onnx_runtime_backend import PersonSession, RUNTIME_PROVIDERS, detect_accelerator_capabilities
 from .person_count_review import PersonCountReview
 
 
@@ -54,12 +56,93 @@ class AIVisionConfig:
         self.dnn_engine = normalize_dnn_engine(self.dnn_engine)
 
 
+_pool_lock = threading.Lock()
+_model_pools = weakref.WeakValueDictionary()
+
+
+class _ModelPool:
+    """FIFO leases keep busy streams from repeatedly overtaking waiting streams."""
+
+    def __init__(self, size, runtime="opencv"):
+        self.maxsize = size
+        self.runtime = runtime
+        self.fallback_reason = ""
+        self._available = deque([None] * size)
+        self._waiters = deque()
+        self._condition = threading.Condition()
+
+    def acquire(self, deadline, cancelled):
+        ticket = object()
+        with self._condition:
+            self._waiters.append(ticket)
+            try:
+                while not cancelled():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise queue.Empty
+                    if self._waiters[0] is ticket and self._available:
+                        return self._available.popleft()
+                    self._condition.wait(min(.1, remaining))
+                raise queue.Empty
+            finally:
+                self._waiters.remove(ticket)
+                if self._available:
+                    self._condition.notify_all()
+
+    def release(self, net):
+        with self._condition:
+            self._available.append(net)
+            self._condition.notify_all()
+
+
+def model_pool_size() -> int:
+    raw = os.environ.get("ELEVATOR_AI_POOL_SIZE", "0").strip()
+    return int(raw) if raw in {str(n) for n in range(1, 17)} else 0
+
+
+def configure_monitor_threads() -> int:
+    """Call at process startup only. OpenCV's thread setting is process-wide."""
+    slots = model_pool_size()
+    if slots:
+        cv2.setNumThreads(1)
+    return slots
+
+
+def _shared_models(config):
+    """Workers exclusively lease one network for both views."""
+    slots = model_pool_size()
+    if not slots or not config.enabled or config.backend != "opencv_dnn_onnx":
+        return None
+    path = os.path.normcase(os.path.realpath(config.model_path))
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    runtime = os.environ.get("ELEVATOR_AI_RUNTIME", "opencv").strip().lower()
+    key = (path, stat.st_size, stat.st_mtime_ns, config.dnn_engine, config.input_size, slots, runtime)
+    with _pool_lock:
+        pool = _model_pools.get(key)
+        if pool is None:
+            pool = _ModelPool(slots, runtime)
+            if runtime != "opencv" and runtime not in RUNTIME_PROVIDERS:
+                pool.fallback_reason = "unknown_runtime"
+            _model_pools[key] = pool
+        return pool
+
+
 class AIVisionDetector:
     """Optional low-frequency async AI detector for cabin occupancy review."""
 
     def __init__(self, config: Optional[AIVisionConfig] = None, model_factory: Optional[Any] = None):
         self.config = config or AIVisionConfig()
         self._model_factory = model_factory
+        self._pool = _shared_models(self.config) if model_factory is None else None
+        self._pool_wait_ms = 0.0
+        self._expired_jobs = 0
+        self._replaced_jobs = 0
+        self._active_runtime = "unloaded"
+        self._submitted_jobs = 0
+        self._completed_jobs = 0
         self._net = None
         self._load_error = ""
         self._last_submit_at = 0.0
@@ -123,6 +206,15 @@ class AIVisionDetector:
             "trigger_mode": self.config.trigger_mode,
             "reason": result.get("reason", ""),
             "last_inference_ms": result.get("inference_ms"),
+            "model_pool_size": self._pool.maxsize if self._pool is not None else 0,
+            "runtime_requested": self._pool.runtime if self._pool else self.config.backend,
+            "runtime_active": self._active_runtime,
+            "runtime_fallback": self._pool.fallback_reason if self._pool else "",
+            "submitted_jobs": self._submitted_jobs,
+            "completed_jobs": self._completed_jobs,
+            "last_pool_wait_ms": self._pool_wait_ms,
+            "expired_pool_jobs": self._expired_jobs,
+            "replaced_pending_jobs": self._replaced_jobs,
             "last_updated_at": result.get("updated_at"),
             'person_count': result.get('person_count', 0) if fresh else None,
             'confirmed_person_count': result.get('confirmed_person_count', 0) if fresh else None,
@@ -152,8 +244,9 @@ class AIVisionDetector:
         if not os.path.isfile(self.config.model_path):
             return self._status_result("model_missing", reason="model_path_not_found")
 
-        crop = self._crop_roi(frame, detection_roi, mask=mask)
-        if crop is None or crop.size == 0:
+        # Validate even between submissions so a masked ROI clears stale tracks.
+        region = self._roi_view(frame, detection_roi, mask)
+        if region is None:
             self.reset()
             return self._status_result("skipped", reason="detection_roi_invalid_or_masked")
 
@@ -161,10 +254,12 @@ class AIVisionDetector:
         now = time.monotonic()
         submitted = False
         if force or self._should_submit(now, candidate_state):
-            if crop is not None and crop.size > 0:
-                self._put_latest_job({"crop": crop, "submitted_at": time.time(), "roi": self._roi_payload(detection_roi), "generation": self._generation})
-                self._last_submit_at = now
-                submitted = True
+            crop = self._snapshot_roi(*region)
+            self._put_latest_job({"crop": crop, "submitted_at": time.time(), "queued_at": now,
+                                  "roi": self._roi_payload(detection_roi), "generation": self._generation})
+            self._last_submit_at = now
+            self._submitted_jobs += 1
+            submitted = True
 
         latest = self.get_latest_result()
         latest.update(
@@ -193,7 +288,12 @@ class AIVisionDetector:
 
             started = time.perf_counter()
             try:
-                detections = self._infer(job["crop"])
+                if self._pool is None:
+                    detections = self._infer(job["crop"])
+                else:
+                    detections = self._infer_pooled(job)
+                    if detections is None:
+                        continue
                 inference_ms = round((time.perf_counter() - started) * 1000, 2)
                 with self._lock:
                     if job.get("generation") != self._generation:
@@ -208,10 +308,87 @@ class AIVisionDetector:
                         detections, inference_ms=inference_ms,
                         submitted_at=job.get("submitted_at"), roi=job.get("roi"),
                     )
+                    self._completed_jobs += 1
             except Exception as exc:
                 with self._lock:
                     if job.get("generation") == self._generation:
                         self._latest_result = self._status_result("inference_error", reason=str(exc))
+
+    def _prepare_net(self, net):
+        pool = self._pool
+        if pool and pool.runtime != "opencv" and not pool.fallback_reason:
+            if net is not None:
+                return net
+            try:
+                return PersonSession(self.config.model_path, self.config.input_size, pool.runtime)
+            except Exception as exc:
+                pool.fallback_reason = "load:" + type(exc).__name__
+        if net is None or isinstance(net, PersonSession):
+            with _pool_lock:
+                return load_onnx_net(self.config.model_path, engine=self.config.dnn_engine)
+        return net
+
+    def _run_views(self, crop, net):
+        try:
+            detections = self._infer_with_net(crop, net)
+        except Exception as exc:
+            if not isinstance(net, PersonSession):
+                raise
+            self._pool.fallback_reason = "inference:" + type(exc).__name__
+            net = self._prepare_net(None)
+            detections = self._infer_with_net(crop, net)
+        self._active_runtime = net.runtime if isinstance(net, PersonSession) else "opencv"
+        return net, detections
+
+    def warmup_pool(self):
+        """Only before starting capture. Never publish synthetic observations."""
+        if not self._pool or self._pool.runtime == "opencv":
+            return
+        for _ in range(self._pool.maxsize):
+            net = self._pool.acquire(time.monotonic() + 5, lambda: False)
+            try:
+                net = self._prepare_net(net)
+                net, _ = self._run_views(np.zeros((128, 128, 3), np.uint8), net)
+            except Exception:
+                net = None
+                raise
+            finally:
+                self._pool.release(net)
+
+    def _infer_pooled(self, job):
+        started = time.perf_counter()
+        deadline = job["queued_at"] + self.config.result_max_age_seconds
+
+        def cancelled():
+            return self._stop_event.is_set() or job["generation"] != self._generation
+
+        try:
+            net = self._pool.acquire(deadline, cancelled)
+        except queue.Empty:
+            if not cancelled():
+                self._expired_jobs += 1
+            return None
+        finally:
+            self._pool_wait_ms = round((time.perf_counter() - started) * 1000, 2)
+        try:
+            if cancelled():
+                return None
+            net = self._prepare_net(net)
+            if cancelled():
+                return None
+            if time.monotonic() >= deadline:
+                self._expired_jobs += 1
+                return None
+            net, detections = self._run_views(job["crop"], net)
+            if time.monotonic() >= deadline:
+                self._expired_jobs += 1
+                return None
+            return detections
+        except Exception:
+            net = None
+            raise
+        finally:
+            self._pool.release(net)
 
     def _should_submit(self, now: float, candidate_state: str) -> bool:
         interval = max(0.1, float(self.config.min_interval_seconds or 1.0))
@@ -226,6 +403,7 @@ class AIVisionDetector:
         while True:
             try:
                 self._queue.get_nowait()
+                self._replaced_jobs += 1
             except queue.Empty:
                 break
         try:
@@ -254,7 +432,13 @@ class AIVisionDetector:
         return self._net
 
     def _infer(self, crop: np.ndarray) -> list[dict[str, Any]]:
-        net = self._load_model()
+        if self._pool and self._pool.runtime != "opencv":
+            self._net, result = self._run_views(crop, self._prepare_net(self._net))
+            return result
+        self._active_runtime = "opencv" if self.config.backend == "opencv_dnn_onnx" else self.config.backend
+        return self._infer_with_net(crop, self._load_model())
+
+    def _infer_with_net(self, crop: np.ndarray, net) -> list[dict[str, Any]]:
         size = max(96, int(self.config.input_size or 320))
         backend = str(self.config.backend or "").strip().lower()
         if backend == "ultralytics_yolo":
@@ -288,8 +472,13 @@ class AIVisionDetector:
         pad_x, pad_y = (size - scaled_w) // 2, (size - scaled_h) // 2
         canvas = np.full((size, size, 3), 114, dtype=np.uint8)
         canvas[pad_y:pad_y + scaled_h, pad_x:pad_x + scaled_w] = cv2.resize(image, (scaled_w, scaled_h))
-        net.setInput(cv2.dnn.blobFromImage(canvas, 1.0 / 255.0, (size, size), swapRB=True, crop=False))
-        parsed = self._parse_yolo_output(net.forward(), crop_shape=(size, size), input_size=size)
+        blob = cv2.dnn.blobFromImage(canvas, 1.0 / 255.0, (size, size), swapRB=True, crop=False)
+        if isinstance(net, PersonSession):
+            output = net.forward_blob(blob)
+        else:
+            net.setInput(blob)
+            output = net.forward()
+        parsed = self._parse_yolo_output(output, crop_shape=(size, size), input_size=size)
         restored = []
         for item in parsed:
             box = item["box"]
@@ -670,9 +859,17 @@ class AIVisionDetector:
         scale_x = float(crop_w) / float(input_size)
         scale_y = float(crop_h) / float(input_size)
 
-        for row in predictions:
-            if row.shape[0] < 6:
-                continue
+        if predictions.shape[1] < 6:
+            return []
+        # Reject low scores in bulk. Keep the scalar box conversion and NMS
+        # order. Match Python float arithmetic even at the threshold.
+        with_objectness = predictions.shape[1] >= 85
+        scores = predictions[:, 5 if with_objectness else 4:]
+        confidence_max = scores.max(axis=1).astype(np.float64)
+        if with_objectness:
+            confidence_max *= predictions[:, 4]
+        for index in np.flatnonzero(~(confidence_max < float(self.config.confidence_threshold))):
+            row = predictions[index]
 
             x, y, width, height = [float(v) for v in row[:4]]
             if max(abs(x), abs(y), abs(width), abs(height)) <= 2.0:
@@ -681,18 +878,8 @@ class AIVisionDetector:
                 width *= input_size
                 height *= input_size
 
-            if row.shape[0] >= 85:
-                objectness = float(row[4])
-                scores = row[5:]
-                class_id = int(np.argmax(scores))
-                confidence = float(scores[class_id]) * objectness
-            else:
-                scores = row[4:]
-                class_id = int(np.argmax(scores))
-                confidence = float(scores[class_id])
-
-            if confidence < float(self.config.confidence_threshold):
-                continue
+            class_id = int(np.argmax(scores[index]))
+            confidence = float(confidence_max[index])
 
             left = int((x - width / 2.0) * scale_x)
             top = int((y - height / 2.0) * scale_y)
@@ -888,6 +1075,11 @@ class AIVisionDetector:
         return " ".join(parts)
 
     def _crop_roi(self, frame: np.ndarray, roi: ROI, *, mask: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+        region = self._roi_view(frame, roi, mask)
+        return self._snapshot_roi(*region) if region is not None else None
+
+    @staticmethod
+    def _roi_view(frame, roi, mask):
         h, w = frame.shape[:2]
         x1 = max(0, int(roi.x))
         y1 = max(0, int(roi.y))
@@ -895,12 +1087,18 @@ class AIVisionDetector:
         y2 = min(h, int(roi.y + roi.height))
         if x2 <= x1 or y2 <= y1:
             return None
-        crop = frame[y1:y2, x1:x2].copy()
-        if mask is None or mask.size == 0 or mask.shape[:2] < (y2, x2):
-            return crop
-        roi_mask = mask[y1:y2, x1:x2].astype(np.uint8)
+        crop = frame[y1:y2, x1:x2]
+        if mask is None or mask.size == 0 or mask.shape[0] < y2 or mask.shape[1] < x2:
+            return crop, None
+        roi_mask = mask[y1:y2, x1:x2].astype(np.uint8, copy=False)
         if not np.any(roi_mask):
             return None
+        return crop, roi_mask
+
+    @staticmethod
+    def _snapshot_roi(crop, roi_mask):
+        if roi_mask is None:
+            return crop.copy()
         return cv2.bitwise_and(crop, crop, mask=roi_mask)
 
     def _label_for(self, class_id: int) -> str:

@@ -210,6 +210,7 @@ class AdaptiveDoorDetector(DoorDetector):
         self.open_ncc_threshold = float(open_ncc_threshold)
         self.max_occlusion_hold_seconds = max(0.0, float(max_occlusion_hold_seconds))
         self._closed_reference: Optional[np.ndarray] = None
+        self._reference_stats = None
         self._closed_reference_signature: Optional[tuple[int, int, int, int]] = None
         self._last_template_similarity: Optional[float] = None
         self._occlusion_hold_elapsed: float = 0.0
@@ -229,6 +230,7 @@ class AdaptiveDoorDetector(DoorDetector):
 
     def clear_closed_reference(self):
         self._closed_reference = None
+        self._reference_stats = None
         self._closed_reference_signature = None
         self._last_template_similarity = None
 
@@ -242,7 +244,7 @@ class AdaptiveDoorDetector(DoorDetector):
             if gray is None:
                 return False
             patch = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA)
-        self._closed_reference = patch.astype(np.uint8)
+        self._install_reference(patch.astype(np.uint8))
         self._closed_reference_signature = (
             int(self.roi.x), int(self.roi.y), int(self.roi.width), int(self.roi.height),
         )
@@ -260,29 +262,36 @@ class AdaptiveDoorDetector(DoorDetector):
         max_change = max(float(np.mean(cv2.absdiff(p, reference) >= 24)) for p in patches)
         if max_change >= 0.08:
             return {"verified": False, "reason": "closed_door_frames_unstable", "sample_count": len(patches)}
-        self._closed_reference = reference
+        self._install_reference(reference)
         self._closed_reference_signature = (
             int(self.roi.x), int(self.roi.y), int(self.roi.width), int(self.roi.height),
         )
         return {"verified": True, "sample_count": len(patches), "signature": list(self._closed_reference_signature)}
 
+    def _install_reference(self, reference):
+        ref = reference.astype(np.float32)
+        mean = float(np.mean(ref))
+        centered = ref - mean
+        self._closed_reference = reference
+        self._reference_stats = (mean, float(np.std(ref)), centered, np.sum(centered * centered))
+
     def _compute_template_ncc(self, gray: np.ndarray) -> Optional[float]:
-        if self._closed_reference is None:
+        stats = self._reference_stats
+        if stats is None:
             return None
         patch = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32)
-        ref = self._closed_reference.astype(np.float32)
+        mean_r, std_r, r_zero, ref_energy = stats
         std_p = float(np.std(patch))
-        std_r = float(np.std(ref))
+        mean_p = float(np.mean(patch))
         if std_p < 2.0 and std_r < 2.0:
-            mean_diff = abs(float(np.mean(patch)) - float(np.mean(ref)))
+            mean_diff = abs(mean_p - mean_r)
             return round(max(0.0, min(1.0, 1.0 - mean_diff / 255.0)), 4)
         if std_p < 2.0 or std_r < 2.0:
-            mean_diff = abs(float(np.mean(patch)) - float(np.mean(ref)))
+            mean_diff = abs(mean_p - mean_r)
             std_diff = abs(std_p - std_r)
             return round(max(0.0, 1.0 - (mean_diff + std_diff) / 80.0) * 0.5, 4)
-        p_zero = patch - float(np.mean(patch))
-        r_zero = ref - float(np.mean(ref))
-        denom = float(np.sqrt(np.sum(p_zero * p_zero) * np.sum(r_zero * r_zero)))
+        p_zero = patch - mean_p
+        denom = float(np.sqrt(np.sum(p_zero * p_zero) * ref_energy))
         if denom < 1e-6:
             return 0.0
         ncc = float(np.sum(p_zero * r_zero) / denom)
@@ -317,7 +326,7 @@ class AdaptiveDoorDetector(DoorDetector):
             self._is_calibrated = True
 
         edges = cv2.Canny(gray, 50, 150)
-        edge_ratio = float(np.sum(edges > 0) / edges.size)
+        edge_ratio = float(np.count_nonzero(edges) / edges.size)
         ncc = self._compute_template_ncc(gray)
         self._last_template_similarity = ncc
 

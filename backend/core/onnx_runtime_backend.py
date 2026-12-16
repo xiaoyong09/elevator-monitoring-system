@@ -10,6 +10,45 @@ import cv2
 import numpy as np
 
 
+RUNTIME_PROVIDERS = {
+    "ort_cpu": "CPUExecutionProvider",
+    "directml": "DmlExecutionProvider",
+    "openvino": "OpenVINOExecutionProvider",
+}
+
+
+class PersonSession:
+    """One exclusively leased FP32 session. The caller supplies the original letterbox tensor."""
+
+    def __init__(self, model_path, size, runtime):
+        ort = importlib.import_module("onnxruntime")
+        provider = RUNTIME_PROVIDERS[runtime]
+        if provider not in ort.get_available_providers():
+            raise RuntimeError("provider_unavailable")
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        options.inter_op_num_threads = 1
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        options.enable_mem_pattern = runtime != "directml"
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.session = ort.InferenceSession(model_path, options, providers=[provider])
+        self.session.disable_fallback()
+        if self.session.get_providers()[:1] != [provider]:
+            raise RuntimeError("provider_inactive")
+        inputs = self.session.get_inputs()
+        if len(inputs) != 1 or inputs[0].type != "tensor(float)" or inputs[0].shape != [1, 3, size, size]:
+            raise ValueError("unexpected_person_tensor")
+        self.name = inputs[0].name
+        self.runtime = runtime
+
+    def forward_blob(self, tensor):
+        output = self.session.run(None, {self.name: tensor})[0]
+        if (output.ndim != 3 or output.shape[0] != 1 or min(output.shape[1:]) not in (84, 85)
+                or not np.isfinite(output).all()):
+            raise ValueError("invalid_person_output")
+        return output
+
+
 def detect_accelerator_capabilities() -> dict[str, Any]:
     """Inspect available hardware inference providers without failing when optional packages are absent."""
     ort_installed = False

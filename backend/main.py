@@ -20,6 +20,7 @@ from backend.api.project_access import router as project_access_router
 from backend.api.hot_update import router as hot_update_router
 from backend.api.commercial_ops import router as commercial_ops_router
 from backend.api.ai_mcp import router as ai_mcp_router
+from backend.core.ai_vision_detector import AIVisionConfig, AIVisionDetector, configure_monitor_threads
 from backend.core.ebike_detector import EBikeService
 from backend.services.ai_llm_service import AiLlmService
 from backend.services.admin_rbac_service import AdminRbacService
@@ -164,9 +165,25 @@ async def lifespan(app: FastAPI):
     print("电梯智能监测与语音交互系统启动中...")
     print("=" * 50)
 
+    pool_size = configure_monitor_threads()
+    if pool_size:
+        print(f"[OK] 共享人员模型每组最多 {pool_size} 个实例，OpenCV 每个任务使用单线程")
     config_path = CONFIG_PATH
     config_path.parent.mkdir(parents=True, exist_ok=True)
     system_config = SystemConfig.load(str(config_path))
+    # Keep the prewarmed pool alive until shutdown, even before the first monitor starts.
+    if (pool_size and getattr(system_config, "ai_vision_enabled", False)
+            and os.environ.get("ELEVATOR_AI_RUNTIME", "opencv") != "opencv"):
+        pool_owner = AIVisionDetector(AIVisionConfig(
+            enabled=True, backend=system_config.ai_vision_backend,
+            model_path=system_config.ai_vision_model_path, input_size=system_config.ai_vision_input_size,
+            dnn_engine=system_config.ai_vision_dnn_engine))
+        try:
+            await run_in_threadpool(pool_owner.warmup_pool)
+            info = pool_owner.get_status()
+            print(f"人员模型预热 {info['runtime_active']} {info['runtime_fallback']}")
+        except Exception as exc:
+            print(f"人员模型预热失败 {type(exc).__name__}")
     config_changed = apply_write_protection_defaults_to_config(system_config)
     if config_changed and not development_open_write_allowed() and hasattr(system_config, "save"):
         system_config.save(str(config_path))

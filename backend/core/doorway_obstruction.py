@@ -27,14 +27,21 @@ class DoorwayObstruction:
                 self.reference = None
 
     @staticmethod
-    def patch(frame, roi):
+    def geometry(frame, roi):
         if roi is None or frame is None or frame.size == 0:
-            return None, None
+            return None
         h, w = frame.shape[:2]
         if min(roi.x, roi.y) < 0 or roi.width < 4 or roi.height < 4 or roi.x + roi.width > w or roi.y + roi.height > h:
+            return None
+        return [h, w, roi.x, roi.y, roi.width, roi.height]
+
+    @classmethod
+    def patch(cls, frame, roi):
+        signature = cls.geometry(frame, roi)
+        if signature is None:
             return None, None
         gray = cv2.cvtColor(frame[roi.y:roi.y+roi.height, roi.x:roi.x+roi.width], cv2.COLOR_BGR2GRAY)
-        return cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA), [h, w, roi.x, roi.y, roi.width, roi.height]
+        return cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA), signature
 
     def capture_empty(self, frames, roi):
         patches, signature = [], None
@@ -73,13 +80,13 @@ class DoorwayObstruction:
 
     def update(self, frame, roi, *, is_open, delta):
         with self._lock:
-            patch, signature = self.patch(frame, roi)
-            result = dict(configured=roi is not None, valid=patch is not None, active=False,
+            signature = self.geometry(frame, roi)
+            result = dict(configured=roi is not None, valid=signature is not None, active=False,
                           activity_ratio=0.0, target_ratio=0.0, stationary_target=False,
                           stationary_seconds=0.0, baseline_verified=self.verified,
                           baseline_required=not self.verified, reason='door_not_open' if not is_open else 'baseline_required',
                           roi=roi.to_dict() if roi is not None else None)
-            if patch is None:
+            if signature is None:
                 self.previous = None
                 self.stationary_seconds = 0
                 result['reason'] = 'doorway_roi_missing' if roi is None else 'doorway_roi_invalid'
@@ -92,6 +99,7 @@ class DoorwayObstruction:
                 self.previous = None
                 self.stationary_seconds = 0
                 return result
+            patch, _ = self.patch(frame, roi)
             active_ratio = float(np.mean(cv2.absdiff(self.previous, patch) >= 20)) if self.previous is not None else 0.0
             self.previous = patch
             active = active_ratio >= .015

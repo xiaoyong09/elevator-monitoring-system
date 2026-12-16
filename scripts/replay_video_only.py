@@ -61,7 +61,7 @@ def replay(video: Path, roi_config: Path, output: Path, config_path: Path, sampl
             raise ValueError("Invalid cabin ROI")
         started = time.perf_counter()
         detections = detector._infer(crop)
-        detections = detector._apply_lightweight_tracking(detections, now=simulated[0])
+        detections = detector._apply_lightweight_tracking(detections, now=simulated[0], roi_shape=crop.shape[:2])
         result = detector._build_detection_result(
             detections, inference_ms=(time.perf_counter() - started) * 1000,
             submitted_at=simulated[0], roi=detector._roi_payload(roi))
@@ -102,8 +102,10 @@ def replay(video: Path, roi_config: Path, output: Path, config_path: Path, sampl
             monitor._latest_frame = frame
             monitor._last_frame_at = datetime.now()
             monitor._first_frame_received = True
+            if seconds >= 1.0:
+                monitor._stats["fps"] = max(1, round(fps))
             monitor.roi_manager.set_frame_shape(*frame.shape[:2])
-            with patch("time.time", lambda: simulated[0]):
+            with patch("time.time", lambda: simulated[0]), patch("time.monotonic", lambda: seconds):
                 monitor._process_frame(frame)
             stats = monitor.get_latest_stats()
             observations.append({"video_seconds": round(seconds, 3),
@@ -118,6 +120,8 @@ def replay(video: Path, roi_config: Path, output: Path, config_path: Path, sampl
         monitor._is_running = False
     report = {"scope": "offline_replay_no_notifications_not_accuracy_without_manual_labels",
               "video": str(video), "roi_config": str(roi_config), "sample_seconds": sample_seconds,
+              "runtime": detector.get_status()["runtime_active"],
+              "fallback": detector.get_status()["runtime_fallback"],
               "sample_count": len(observations), "alarms": alarms, "observations": observations}
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
