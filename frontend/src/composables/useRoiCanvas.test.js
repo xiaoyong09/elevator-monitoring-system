@@ -133,4 +133,80 @@ describe('createRoiCanvasController', () => {
     expect(canvas.style.left).toBe('100px')
     expect(canvas.style.top).toBe('50px')
   })
+
+  it('upscales canvas backing resolution for low-res video displayed larger', () => {
+    const canvas = makeCanvas()
+    const image = {
+      naturalWidth: 352,
+      naturalHeight: 288,
+      width: 704,
+      height: 576,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 704, height: 576 }),
+    }
+    const controller = createRoiCanvasController({
+      canvasRef: { value: canvas },
+      imageRef: { value: image },
+      roisRef: { value: [] },
+      drawingTypeRef: { value: null },
+      getTypeName: (type) => type,
+    })
+
+    controller.onImageLoad()
+
+    expect(canvas.width).toBeGreaterThanOrEqual(704)
+    expect(canvas.height).toBeGreaterThanOrEqual(576)
+  })
+
+  it('selects and drags an existing roi to move it when not drawing', () => {
+    const roisRef = {
+      value: [
+        { id: 'roi-1', name: '门缝检测区', type: 'door', x: 20, y: 20, width: 60, height: 40 },
+      ],
+    }
+    const selectedIdRef = { value: null }
+    const controller = createRoiCanvasController({
+      canvasRef: { value: makeCanvas() },
+      imageRef: { value: null },
+      roisRef,
+      drawingTypeRef: { value: null },
+      selectedIdRef,
+      getTypeName: (type) => type,
+    })
+
+    // Click at canvas (40, 40) -> client (30, 40)
+    controller.handleMouseDown({ clientX: 30, clientY: 40 })
+    expect(selectedIdRef.value).toBe('roi-1')
+
+    // Drag by +10 CSS px X (+20 canvas X), +5 CSS px Y (+10 canvas Y)
+    controller.handleMouseMove({ clientX: 40, clientY: 45 })
+    controller.handleMouseUp({ clientX: 40, clientY: 45 })
+
+    expect(roisRef.value[0].x).toBe(40)
+    expect(roisRef.value[0].y).toBe(30)
+  })
+
+  it('resizes a selected roi via its southeast corner handle', () => {
+    const roisRef = {
+      value: [
+        { id: 'roi-1', name: '门槛区', type: 'doorway', x: 20, y: 20, width: 60, height: 40 },
+      ],
+    }
+    const selectedIdRef = { value: 'roi-1' }
+    const controller = createRoiCanvasController({
+      canvasRef: { value: makeCanvas() },
+      imageRef: { value: null },
+      roisRef,
+      drawingTypeRef: { value: null },
+      selectedIdRef,
+      getTypeName: (type) => type,
+    })
+
+    // Southeast corner is at canvas (80, 60) -> client (50, 50)
+    controller.handleMouseDown({ clientX: 50, clientY: 50 })
+    controller.handleMouseMove({ clientX: 60, clientY: 55 })
+    controller.handleMouseUp({ clientX: 60, clientY: 55 })
+
+    expect(roisRef.value[0].width).toBe(80)
+    expect(roisRef.value[0].height).toBe(50)
+  })
 })

@@ -255,44 +255,132 @@
       </template>
 
       <div class="roi-container">
-        <div class="video-wrapper">
-          <template v-if="canEditRoi">
-            <img :src="frameUrl" alt="视频画面" ref="videoImg" @load="onImageLoad" />
-            <canvas
-              ref="roiCanvas"
-              class="roi-canvas"
-              @mousedown="handleMouseDown"
-              @mousemove="handleMouseMove"
-              @mouseup="handleMouseUp"
-              @mouseleave="handleMouseUp"
-            />
-          </template>
-          <div v-else class="snapshot-frame-placeholder">
-            <el-icon :size="52"><VideoPause /></el-icon>
-            <strong>暂无可用画面/监控未产出首帧</strong>
-            <span>前端已暂停抓拍请求，刷新诊断确认首帧可用后再绘制标定区域。</span>
+        <div class="roi-toolbar">
+          <div class="roi-toolbar-left">
+            <el-button size="small" @click="refreshSnapshot" :disabled="!canEditRoi">
+              刷新画面
+            </el-button>
+            <label class="roi-toggle-item">
+              <el-switch v-model="roiUseLiveStream" size="small" :disabled="!canEditRoi" />
+              <span>{{ roiUseLiveStream ? '流畅实时流' : '高清静态抓拍' }}</span>
+            </label>
+            <label class="roi-toggle-item">
+              <el-switch v-model="hideMasks" size="small" />
+              <span>隐藏遮挡区</span>
+            </label>
           </div>
-
-          <div class="roi-list" v-if="rois.length > 0">
-            <h4>已配置的标定区域</h4>
-            <el-tag
-              v-for="roi in rois"
-              :key="roi.id"
-              closable
-              :type="getRoiTypeTag(roi.type)"
-              @close="removeRoi(roi.id)"
-              class="roi-tag"
-            >
-              {{ roi.name || getTypeName(roi.type) }}（{{ getTypeName(roi.type) }}）
+          <div class="roi-toolbar-right">
+            <el-tag v-if="roiFrameSize.width > 0" size="small" type="info" effect="plain">
+              原生分辨率 {{ roiFrameSize.width }}×{{ roiFrameSize.height }}
+            </el-tag>
+            <el-tag v-if="isLowResStream" size="small" type="warning" effect="light">
+              当前为低清子码流，建议设备管理改为主码流
             </el-tag>
           </div>
         </div>
 
-        <div class="roi-instructions" v-if="drawingType">
-          <el-alert :title="`正在绘制${getTypeName(drawingType)}`" type="info" :closable="false">
-            <p>在视频画面上拖动鼠标完成框选。</p>
-            <p>按键盘退出键可取消当前绘制。</p>
-          </el-alert>
+        <div class="roi-workspace">
+          <div class="roi-stage-column">
+            <div class="video-wrapper">
+              <template v-if="canEditRoi">
+                <img :src="frameUrl" alt="视频画面" ref="videoImg" @load="onImageLoad" />
+                <canvas
+                  ref="roiCanvas"
+                  class="roi-canvas"
+                  @mousedown="handleMouseDown"
+                  @mousemove="handleMouseMove"
+                  @mouseup="handleMouseUp"
+                  @mouseleave="handleMouseUp"
+                />
+              </template>
+              <div v-else class="snapshot-frame-placeholder">
+                <el-icon :size="52"><VideoPause /></el-icon>
+                <strong>暂无可用画面/监控未产出首帧</strong>
+                <span>前端已暂停抓拍请求，刷新诊断确认首帧可用后再绘制标定区域。</span>
+              </div>
+            </div>
+
+            <div class="roi-instructions" v-if="drawingType">
+              <el-alert :title="`正在绘制${getTypeName(drawingType)}`" type="info" :closable="false">
+                <p>在视频画面上按住左键拖动完成框选，按 Esc 键可取消当前绘制。</p>
+              </el-alert>
+            </div>
+            <p v-else-if="canEditRoi" class="roi-interaction-tip">
+              提示：直接点击画面中的区域框即可选中、拖动平移或拖拉 8 个角点缩放；未选中区域可在右侧微调精确坐标。
+            </p>
+          </div>
+
+          <div class="roi-inspector-column">
+            <div class="roi-inspector-header">
+              <h4>已配置的标定区域（{{ rois.length }}）</h4>
+              <el-button
+                v-if="rois.length > 0"
+                size="small"
+                type="danger"
+                text
+                @click="clearAllRois"
+              >
+                清空全部
+              </el-button>
+            </div>
+
+            <div v-if="rois.length > 0" class="roi-card-list">
+              <div
+                v-for="(roi, index) in rois"
+                :key="roi.id"
+                :class="[
+                  'roi-item-card',
+                  {
+                    'is-selected': selectedRoiId === roi.id,
+                    'is-hovered': hoveredRoiId === roi.id,
+                    'is-dimmed': hideMasks && roi.type === 'mask',
+                  },
+                ]"
+                @click="selectRoi(roi.id)"
+                @mouseenter="setHoveredRoi(roi.id)"
+                @mouseleave="setHoveredRoi(null)"
+              >
+                <div class="roi-item-main">
+                  <span class="roi-color-dot" :style="{ backgroundColor: getRoiColor(roi.type) }"></span>
+                  <div class="roi-item-copy">
+                    <strong>#{{ index + 1 }} {{ roi.name || getTypeName(roi.type) }}</strong>
+                    <small>{{ getTypeName(roi.type) }} · ({{ Math.round(roi.x) }}, {{ Math.round(roi.y) }}) {{ Math.round(roi.width) }}×{{ Math.round(roi.height) }}</small>
+                  </div>
+                </div>
+                <el-button size="small" text type="danger" @click.stop="removeRoi(roi.id)">
+                  删除
+                </el-button>
+              </div>
+            </div>
+            <div v-else class="roi-empty-tip">
+              暂未配置区域，可点击上方「AI 自动绘制 ROI」或手动选择区域类型并在画面中框选。
+            </div>
+
+            <div v-if="selectedRoi" class="roi-coord-editor">
+              <div class="roi-coord-header">
+                <span>坐标微调</span>
+                <small>{{ selectedRoi.name || getTypeName(selectedRoi.type) }}</small>
+              </div>
+              <div class="roi-coord-grid">
+                <label>
+                  <span>X</span>
+                  <el-input-number v-model="selectedRoi.x" :min="0" :max="4096" size="small" controls-position="right" @change="drawRois" />
+                </label>
+                <label>
+                  <span>Y</span>
+                  <el-input-number v-model="selectedRoi.y" :min="0" :max="4096" size="small" controls-position="right" @change="drawRois" />
+                </label>
+                <label>
+                  <span>宽</span>
+                  <el-input-number v-model="selectedRoi.width" :min="10" :max="4096" size="small" controls-position="right" @change="drawRois" />
+                </label>
+                <label>
+                  <span>高</span>
+                  <el-input-number v-model="selectedRoi.height" :min="10" :max="4096" size="small" controls-position="right" @change="drawRois" />
+                </label>
+              </div>
+            </div>
+          </div>
         </div>
 
         <el-alert
@@ -421,7 +509,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   ElButtonGroup,
@@ -441,7 +529,7 @@ import {
 } from '../utils/calibrationSummary'
 import { requestElevatorCalibration } from '../utils/calibrationApi'
 import { buildElevatorConfigUpdatePayload } from '../utils/elevatorConfigPayload'
-import { buildElevatorSnapshotUrl } from '../utils/dashboardSnapshot'
+import { buildElevatorLivePreviewUrl, buildElevatorSnapshotUrl } from '../utils/dashboardSnapshot'
 import { localizeStatusCode } from '../utils/chineseDisplay'
 import {
   DEFAULT_TRAP_SUSPECT_THRESHOLD,
@@ -487,6 +575,19 @@ async function captureDoorway() {
 const diagnosticsLoading = ref(false)
 const drawingType = ref(null)
 const rois = ref([])
+const selectedRoiId = ref(null)
+const hoveredRoiId = ref(null)
+const hideMasks = ref(false)
+const roiUseLiveStream = ref(false)
+const roiFrameSize = ref({ width: 0, height: 0 })
+const hiddenTypes = computed(() => (hideMasks.value ? ['mask'] : []))
+const selectedRoi = computed(() => rois.value.find((roi) => roi.id === selectedRoiId.value) || null)
+const isLowResStream = computed(() => (
+  roiFrameSize.value.width > 0
+  && roiFrameSize.value.height > 0
+  && roiFrameSize.value.width <= 640
+  && roiFrameSize.value.height <= 360
+))
 const calibrationError = ref(null)
 const calibrationSummary = ref(null)
 const confirmingDoorBaseline = ref(false)
@@ -512,9 +613,18 @@ const monitorHealth = computed(() => elevatorStore.getMonitorHealth(elevatorId.v
 const doorBaselineSummary = computed(() => calibrationSummary.value?.doorBaseline || null)
 const canCalibrate = computed(() => Boolean(currentDiagnostics.value?.latestFrameAvailable))
 const canEditRoi = computed(() => Boolean(currentDiagnostics.value?.latestFrameAvailable))
-const frameUrl = computed(() => buildElevatorSnapshotUrl(elevatorId.value, {
-  token: snapshotToken.value,
-}))
+const frameUrl = computed(() => (
+  roiUseLiveStream.value
+    ? buildElevatorLivePreviewUrl(elevatorId.value, {
+      token: snapshotToken.value,
+      targetFps: 15,
+      quality: 82,
+    })
+    : buildElevatorSnapshotUrl(elevatorId.value, {
+      token: snapshotToken.value,
+      quality: 88,
+    })
+))
 
 const videoImg = ref(null)
 const roiCanvas = ref(null)
@@ -678,9 +788,37 @@ const getTypeName = (type) => {
   return map[type] || localizeStatusCode(type, '区域')
 }
 
-const getRoiTypeTag = (type) => {
-  const map = { door: 'success', mask: 'info', detection: 'warning', doorway: 'danger', floor_display: 'primary', motion: 'success' }
-  return map[type] || 'info'
+const getRoiColor = (type) => ({
+  door: '#22c55e',
+  mask: '#f59e0b',
+  detection: '#a855f7',
+  doorway: '#06b6d4',
+  floor_display: '#38bdf8',
+  motion: '#10b981',
+}[type] || '#22c55e')
+
+const normalizeLoadedRois = (items) => (
+  (Array.isArray(items) ? items : []).map((roi, index) => ({
+    ...roi,
+    id: roi?.id || `roi_${index}_${Date.now()}`,
+  }))
+)
+
+const selectRoi = (id) => {
+  selectedRoiId.value = id
+  drawRois()
+}
+
+const setHoveredRoi = (id) => {
+  hoveredRoiId.value = id
+  drawRois()
+}
+
+const clearAllRois = () => {
+  rois.value = []
+  selectedRoiId.value = null
+  hoveredRoiId.value = null
+  drawRois()
 }
 
 const {
@@ -697,6 +835,16 @@ const {
   roisRef: rois,
   drawingTypeRef: drawingType,
   getTypeName,
+  selectedIdRef: selectedRoiId,
+  hoveredIdRef: hoveredRoiId,
+  hiddenTypesRef: hiddenTypes,
+  onFrameSize: (size) => {
+    roiFrameSize.value = size
+  },
+})
+
+watch(hideMasks, () => {
+  drawRois()
 })
 
 const autoDrawingRoi = ref(false)
@@ -711,7 +859,8 @@ const runAutoRoi = async () => {
       use_llm_vision: true,
     })
     if (Array.isArray(data?.rois)) {
-      rois.value = data.rois
+      rois.value = normalizeLoadedRois(data.rois)
+      selectedRoiId.value = rois.value[0]?.id || null
       drawRois()
     }
     const sourceLabel = {
@@ -739,7 +888,8 @@ const loadConfig = async () => {
     Object.assign(config, elevator.config)
   }
   calibrationSummary.value = normalizeCalibrationRecord(elevator.last_calibration)
-  rois.value = Array.isArray(elevator.rois) ? elevator.rois : []
+  rois.value = normalizeLoadedRois(elevator.rois)
+  selectedRoiId.value = rois.value[0]?.id || null
   await loadRecognitionTools()
 }
 
@@ -890,7 +1040,8 @@ const saveConfig = async () => {
     if (nextConfig) {
       Object.assign(config, nextConfig)
     }
-    rois.value = nextRois
+    rois.value = normalizeLoadedRois(nextRois)
+    drawRois()
     calibrationSummary.value = normalizeCalibrationRecord(result.last_calibration)
     ElMessage.success('配置已保存')
   } finally {
@@ -1356,13 +1507,49 @@ onUnmounted(() => {
   position: relative;
 }
 
+.roi-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.roi-toolbar-left,
+.roi-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.roi-toggle-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--admin-text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.roi-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.75fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.roi-stage-column {
+  min-width: 0;
+}
+
 .video-wrapper {
   position: relative;
-  width: min(960px, 100%);
-  max-width: 960px;
+  width: 100%;
   overflow: hidden;
   border: 1px solid #b8c9e0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #07101f;
   display: block;
   box-shadow: none;
@@ -1373,6 +1560,150 @@ onUnmounted(() => {
   width: 100%;
   height: auto;
   max-width: none;
+}
+
+.roi-interaction-tip {
+  margin: 8px 0 0;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.roi-inspector-column {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-base);
+  background: var(--admin-surface-raised);
+}
+
+.roi-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.roi-inspector-header h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--admin-text);
+}
+
+.roi-card-list {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.roi-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--radius-sm);
+  background: var(--admin-surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.roi-item-card.is-hovered,
+.roi-item-card:hover {
+  border-color: var(--admin-blue);
+}
+
+.roi-item-card.is-selected {
+  border-color: var(--admin-accent);
+  background: color-mix(in srgb, var(--admin-accent) 10%, var(--admin-surface));
+}
+
+.roi-item-card.is-dimmed {
+  opacity: 0.55;
+}
+
+.roi-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roi-color-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.roi-item-copy {
+  min-width: 0;
+}
+
+.roi-item-copy strong,
+.roi-item-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roi-item-copy strong {
+  color: var(--admin-text);
+  font-size: 13px;
+}
+
+.roi-item-copy small {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.roi-empty-tip {
+  padding: 16px 8px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.roi-coord-editor {
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-line-soft);
+}
+
+.roi-coord-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--admin-text);
+  font-weight: 700;
+}
+
+.roi-coord-header small {
+  color: var(--admin-muted);
+  font-weight: 400;
+}
+
+.roi-coord-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.roi-coord-grid label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--admin-muted);
+}
+
+.roi-coord-grid :deep(.el-input-number) {
+  width: 100%;
 }
 
 .snapshot-frame-placeholder {
@@ -1492,6 +1823,7 @@ onUnmounted(() => {
 @media (max-width: 1080px) {
   .config-command-board,
   .config-command-board__summary,
+  .roi-workspace,
   .config-card :deep(.el-form) {
     grid-template-columns: minmax(0, 1fr);
   }

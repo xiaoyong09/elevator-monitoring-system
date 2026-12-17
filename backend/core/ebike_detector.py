@@ -22,10 +22,10 @@ DEFAULT_EBIKE_CLASS_IDS = (1, 3)
 @dataclass
 class EBikeSettings:
     enabled: bool = True
-    confidence_threshold: float = 0.45
+    confidence_threshold: float = 0.72
     class_ids: tuple[int, ...] = DEFAULT_EBIKE_CLASS_IDS
-    min_confirm_frames: int = 3
-    confirm_window_seconds: float = 3.0
+    min_confirm_frames: int = 5
+    confirm_window_seconds: float = 5.0
     cooldown_seconds: float = 60.0
     voice_deterrence_enabled: bool = True
     voice_message: str = "检测到电动车或电瓶车进入电梯，为保障消防安全请立即推出，电梯门将保持开启。"
@@ -94,6 +94,15 @@ class EBikeDetector:
                 except (TypeError, ValueError):
                     parsed_cls = None
                 is_ebike_class = parsed_cls is not None and parsed_cls in allowed_classes
+                box = det.get("box")
+                if isinstance(box, dict):
+                    try:
+                        bw = float(box.get("width", 0) or 0)
+                        bh = float(box.get("height", 0) or 0)
+                    except (TypeError, ValueError):
+                        bw, bh = 0.0, 0.0
+                    if bw < 24 or bh < 24:
+                        continue
                 if (is_ebike_label or is_ebike_class) and conf >= cfg.confidence_threshold:
                     matching.append({**det, "confidence": round(conf, 4)})
 
@@ -160,7 +169,7 @@ class EBikeService:
 
     def _read_settings_locked(self) -> EBikeSettings:
         if not self.config_path.is_file():
-            return EBikeSettings()
+            return EBikeSettings(enabled=False)
         try:
             raw = json.loads(self.config_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError):

@@ -20,7 +20,25 @@
         <el-card class="video-card">
           <template #header>
             <div class="card-header">
-              <span>实时视频</span>
+              <div class="video-header-title">
+                <span>实时视频</span>
+                <div v-if="isMonitoring" class="video-mode-switch">
+                  <el-button
+                    size="small"
+                    :type="activeVideoMode === 'live' ? 'primary' : ''"
+                    @click="setPreviewMode('live')"
+                  >
+                    流畅实时流
+                  </el-button>
+                  <el-button
+                    size="small"
+                    :type="activeVideoMode === 'decision' ? 'primary' : ''"
+                    @click="setPreviewMode('decision')"
+                  >
+                    同步判定帧
+                  </el-button>
+                </div>
+              </div>
               <el-button-group>
                 <el-button :type="isMonitoring ? 'danger' : 'success'" size="small" @click="toggleMonitor">
                   {{ isMonitoring ? '停止监控' : '启动监控' }}
@@ -45,13 +63,13 @@
 
           <div class="video-container">
             <img
-              v-if="showLiveFrame && (!isMonitoring || decisionImage)"
-              :src="isMonitoring ? (decisionImage || undefined) : previewUrl"
-              :alt="isMonitoring ? '与状态对应的判定画面' : '实时预览'"
+              v-if="showLiveFrame && (activeVideoMode === 'live' || decisionImage)"
+              :src="activeVideoMode === 'live' ? previewUrl : (decisionImage || undefined)"
+              :alt="activeVideoMode === 'live' ? '实时视频流' : '与状态对应的判定画面'"
               class="video-stream"
               @error="handlePreviewError"
             />
-            <div v-else-if="isMonitoring && !decisionImage" class="video-placeholder">
+            <div v-else-if="isMonitoring && activeVideoMode === 'decision' && !decisionImage" class="video-placeholder">
               <p>等待有效的判定画面与状态</p>
               <p class="video-placeholder-tip">暂不使用其他时刻的实时画面替代，请检查视频与检测状态。</p>
             </div>
@@ -69,7 +87,12 @@
           </div>
 
           <p v-if="isMonitoring" class="decision-sample-note">
-            判定画面与下方状态来自同一采样。
+            <template v-if="activeVideoMode === 'live'">
+              流畅实时流（20 FPS）；下方状态与最新判定帧同步。
+            </template>
+            <template v-else>
+              与下方状态严格同帧的判定画面。
+            </template>
             {{ decisionSample ? `画面采集：${decisionSample.captured_at} · 帧号：${decisionSample.frame_id}` : '等待有效判定画面；当前不能确认门态或运行状态。' }}
             {{ decisionSample?.age_seconds > 3 ? '画面已过期，请检查取流与检测。' : '' }}
           </p>
@@ -390,6 +413,13 @@ const snapshotDownloading = ref(false)
 const SNAPSHOT_DOWNLOAD_TIMEOUT_MS = 12000
 const SNAPSHOT_BLOB_TIMEOUT_MS = 5000
 const previewToken = ref(Date.now())
+const previewMode = ref('live')
+const livePreviewFallback = ref(false)
+const activeVideoMode = computed(() => (
+  isMonitoring.value && (previewMode.value === 'decision' || livePreviewFallback.value)
+    ? 'decision'
+    : 'live'
+))
 const cameraVendorOptions = [
   { label: '海康威视', value: 'hikvision' },
   { label: '大华', value: 'dahua' },
@@ -402,6 +432,7 @@ let warmupTimer = null
 const isDetailVisible = () => (
   typeof document === 'undefined' || document.visibilityState === 'visible'
 )
+const detailVisible = ref(isDetailVisible())
 
 const elevatorId = computed(() => route.params.id)
 const monitorError = computed(() => elevatorStore.getMonitorError(elevatorId.value))
@@ -508,7 +539,7 @@ const detailCommandActions = computed(() => [
   },
 ])
 const showLiveFrame = computed(() => {
-  if (!isMonitoring.value) {
+  if (!isMonitoring.value || !detailVisible.value) {
     return false
   }
 
@@ -527,8 +558,20 @@ const previewUrl = computed(() => {
   return buildElevatorLivePreviewUrl(elevatorId.value, {
     baseApiUrl: buildApiUrl('/api'),
     token: previewToken.value,
+    targetFps: 20,
+    quality: 82,
   })
 })
+
+const setPreviewMode = (mode) => {
+  previewMode.value = mode === 'decision' ? 'decision' : 'live'
+  if (previewMode.value === 'live') {
+    livePreviewFallback.value = false
+    bumpPreviewToken()
+  } else {
+    void loadStats()
+  }
+}
 
 const bumpPreviewToken = () => {
   previewToken.value = Date.now()
@@ -703,13 +746,21 @@ const loadStats = async () => {
   decisionLoading = true
   lastDecisionFetch = Date.now()
   const requestedId = elevatorId.value
+  const needImage = activeVideoMode.value === 'decision'
   try {
-    const { data } = await api.get(`/elevators/${requestedId}/decision-sample`, {timeout: 5000})
-    const readyImage = new Image()
-    readyImage.src = data.image
-    await readyImage.decode()
-    if (!isMonitoring.value || requestedId !== elevatorId.value) return
-    decisionImage.value = data.image
+    const { data } = await api.get(`/elevators/${requestedId}/decision-sample`, {
+      params: { include_image: needImage },
+      timeout: 5000,
+    })
+    if (needImage && data.image) {
+      const readyImage = new Image()
+      readyImage.src = data.image
+      await readyImage.decode()
+      if (!isMonitoring.value || requestedId !== elevatorId.value) return
+      decisionImage.value = data.image
+    } else if (!isMonitoring.value || requestedId !== elevatorId.value) {
+      return
+    }
     decisionSample.value = data
     stats.value = data.age_seconds <= 3 ? data.stats : null
   } catch {
@@ -785,6 +836,7 @@ const applyMonitoringState = (nextMonitoring, { refreshPreview = false } = {}) =
 
   isMonitoring.value = shouldMonitor
   if (shouldMonitor) {
+    livePreviewFallback.value = false
     connectWs()
     scheduleWarmupRefresh()
     if (refreshPreview) {
@@ -796,6 +848,7 @@ const applyMonitoringState = (nextMonitoring, { refreshPreview = false } = {}) =
     stats.value = null
     decisionImage.value = ''
     decisionSample.value = null
+    livePreviewFallback.value = false
   }
 }
 
@@ -944,6 +997,7 @@ const exportDiagnosticsJson = () => {
 }
 
 const refreshFrame = () => {
+  livePreviewFallback.value = false
   if (isMonitoring.value) void loadStats()
   bumpPreviewToken()
   refreshDiagnostics({ reason: 'manual', forcePreviewRefresh: true })
@@ -960,8 +1014,15 @@ const downloadSnapshotEvidence = async () => {
     if (isMonitoring.value) {
       // Copy once: polling may replace the displayed sample while download
       // encoding runs. Image and JSON must retain the same frame identity.
-      const sample = decisionSample.value
-      if (!sample || !decisionImage.value) {
+      let sample = decisionSample.value
+      if (!sample || !sample.image) {
+        const { data } = await api.get(`/elevators/${elevatorId.value}/decision-sample`, {
+          params: { include_image: true },
+          timeout: SNAPSHOT_DOWNLOAD_TIMEOUT_MS,
+        })
+        sample = data
+      }
+      if (!sample || !sample.image) {
         ElMessage.warning('尚无同步判定画面，不能用其他时刻的图片替代')
         return
       }
@@ -1012,11 +1073,13 @@ const downloadSnapshotEvidence = async () => {
 }
 
 const handleVisibilityChange = async () => {
-  if (document.visibilityState !== 'visible') {
+  detailVisible.value = isDetailVisible()
+  if (!detailVisible.value) {
     pauseDetailRefresh()
     return
   }
 
+  bumpPreviewToken()
   await resumeDetailRefresh('visibility')
 }
 
@@ -1041,6 +1104,9 @@ const handlePreviewError = async () => {
     return
   }
 
+  if (previewMode.value === 'live' && !livePreviewFallback.value) {
+    livePreviewFallback.value = true
+  }
   await refreshDiagnostics({ reason: 'preview-error', forcePreviewRefresh: true })
 }
 
@@ -1334,6 +1400,19 @@ watch(elevatorId, async () => {
 .info-card :deep(.el-card__header),
 .config-card :deep(.el-card__header) {
   padding: 12px 14px;
+}
+
+.video-header-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.video-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .video-container {

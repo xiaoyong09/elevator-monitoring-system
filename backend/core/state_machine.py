@@ -173,6 +173,7 @@ class StateMachine:
         door_cycle_evidence_valid: Optional[bool] = None,
         door_state: Optional[str] = None,
         evidence_valid: bool = True,
+        door_block_reason: str = "visible_stationary_target",
     ):
         normalized_door_state = self._normalize_door_state(door_state, is_door_open)
         self.context.door_evidence_state = normalized_door_state
@@ -231,7 +232,7 @@ class StateMachine:
                             "on_door_block",
                             door_timer=self.context.door_timer,
                             quiet_timer=self.context.door_block_quiet_timer,
-                            obstruction_reason='visible_stationary_target',
+                            obstruction_reason=door_block_reason or "visible_stationary_target",
                         )
                         self.context.door_timer = 0.0
                         self.context.door_block_quiet_timer = 0.0
@@ -493,6 +494,7 @@ class StateMachine:
         door_delta_seconds: float | None = None,
         cabin_running: bool | None = None,
         occupancy_held: bool = False,
+        door_block_reason: str = "visible_stationary_target",
     ):
         self._decision_inputs = dict(has_people=bool(has_people), occupancy_state=occupancy_state,
             occupancy_evidence_valid=bool(occupancy_evidence_valid), door_evidence_valid=bool(evidence_valid),
@@ -512,6 +514,7 @@ class StateMachine:
             door_cycle_evidence_valid=door_cycle_evidence_valid,
             door_state=door_state,
             evidence_valid=evidence_valid,
+            door_block_reason=door_block_reason,
         )
 
         if not occupancy_evidence_valid:

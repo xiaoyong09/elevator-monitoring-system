@@ -792,12 +792,29 @@ class ElevatorMonitor:
             doorway_stats=doorway_stats,
             delta_seconds=delta_seconds,
         )
-        door_block_confirmed = bool(doorway_stats.get("stationary_target"))
         closure_evidence = self.failed_closure.update(
             door_state, valid=door_signal_valid and not processing_gap,
             traffic=bool(doorway_stats.get('active')),
             delta=delta_seconds, threshold=self.config.door_block_time,
         )
+        if bool(doorway_stats.get("stationary_target")):
+            door_block_confirmed = True
+            door_block_reason = "visible_stationary_target"
+        elif is_door_open and not door_block_suppressed and self._is_person_blocking_doorway():
+            door_block_confirmed = True
+            door_block_reason = "person_in_doorway"
+        elif (
+            is_door_open
+            and door_state == DoorState.OPEN.value
+            and not door_block_suppressed
+            and int(closure_evidence.get("failed_closure_count", 0) or 0) == 0
+            and self.state_machine.context.door_timer >= self.config.door_block_time
+        ):
+            door_block_confirmed = True
+            door_block_reason = "prolonged_door_open"
+        else:
+            door_block_confirmed = False
+            door_block_reason = "visible_stationary_target"
         door_cycle_suppressed = self._should_suppress_door_cycle_for_stream_health()
         occupancy_held = bool(consensus.get('held'))
         has_people = (bool(consensus["confirmed"]) and occupancy_score.get("state") == "person") or occupancy_held
@@ -847,6 +864,7 @@ class ElevatorMonitor:
             occupancy_state=safety_occupancy_state,
             door_block_suppressed=door_block_suppressed,
             door_block_confirmed=door_block_confirmed,
+            door_block_reason=door_block_reason,
             door_cycle_suppressed=door_cycle_suppressed,
             door_cycle_evidence_valid=bool(door_signal_valid),
             door_state=door_state,
@@ -977,6 +995,44 @@ class ElevatorMonitor:
             reason = "frame_underexposed" if mean <= 12.0 else "frame_bright"
             return {"level": "degraded", "reason": reason, "mean": round(mean, 2), "std": round(std, 2)}
         return {"level": "healthy", "reason": "", "mean": round(mean, 2), "std": round(std, 2)}
+
+    def _is_person_blocking_doorway(self) -> bool:
+        target_roi = self.roi_manager.get_doorway_roi() or self.roi_manager.get_door_roi()
+        if target_roi is None or target_roi.width <= 0 or target_roi.height <= 0:
+            return False
+        ai = self.ai_vision_detector.get_latest_result()
+        if not isinstance(ai, dict) or ai.get("status") != "inferred":
+            return False
+        if ai_observation_time(ai, self.config.ai_result_max_age_seconds) is None:
+            return False
+
+        ai_roi = ai.get("roi") or {}
+        offset_x = float(ai_roi.get("x", 0) or 0)
+        offset_y = float(ai_roi.get("y", 0) or 0)
+        person_ids = set(self.ai_vision_detector.config.person_class_ids)
+        confirm_threshold = float(self.config.ai_vision_person_confirm_threshold)
+        dx1, dy1 = float(target_roi.x), float(target_roi.y)
+        dx2, dy2 = dx1 + float(target_roi.width), dy1 + float(target_roi.height)
+
+        for det in ai.get("detections") or []:
+            if not isinstance(det, dict):
+                continue
+            if int(det.get("class_id", -1)) not in person_ids:
+                continue
+            if float(det.get("confidence", 0.0) or 0.0) < confirm_threshold:
+                continue
+            box = det.get("box") or {}
+            px1 = offset_x + float(box.get("x", 0.0) or 0.0)
+            py1 = offset_y + float(box.get("y", 0.0) or 0.0)
+            pw = max(0.0, float(box.get("width", 0.0) or 0.0))
+            ph = max(0.0, float(box.get("height", 0.0) or 0.0))
+            ix1 = max(dx1, px1)
+            iy1 = max(dy1, py1)
+            ix2 = min(dx2, px1 + pw)
+            iy2 = min(dy2, py1 + ph)
+            if ix2 > ix1 and iy2 > iy1:
+                return True
+        return False
 
     def _is_person_occluding_door(self, door_roi: Optional[ROI]) -> bool:
         if door_roi is None or door_roi.width <= 0 or door_roi.height <= 0:
@@ -1631,6 +1687,7 @@ class ElevatorMonitor:
             legacy_kwargs.pop("occupancy_state", None)
             legacy_kwargs.pop("door_block_suppressed", None)
             legacy_kwargs.pop("door_block_confirmed", None)
+            legacy_kwargs.pop("door_block_reason", None)
             legacy_kwargs.pop("occupancy_recovery_allowed", None)
             legacy_kwargs.pop('door_delta_seconds', None)
             legacy_kwargs.pop('cabin_running', None)

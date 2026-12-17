@@ -240,10 +240,16 @@ def generate_live_mjpeg_stream(source, *, target_fps: int = 45, max_width: int =
         fps = 45
     min_interval = 1.0 / fps
 
-    source.acquire()
+    try:
+        source.acquire(target_fps=fps)
+    except TypeError:
+        source.acquire()
     try:
         while True:
-            frame, marker = source.wait_for_frame(last_marker, timeout_seconds=2.0)
+            try:
+                frame, marker = source.wait_for_frame(last_marker, timeout_seconds=2.0, copy=False)
+            except TypeError:
+                frame, marker = source.wait_for_frame(last_marker, timeout_seconds=2.0)
             if frame is None:
                 if source.get_status().get("state") == "stopped":
                     break
@@ -255,12 +261,26 @@ def generate_live_mjpeg_stream(source, *, target_fps: int = 45, max_width: int =
             if remaining > 0:
                 time.sleep(remaining)
 
-            buffer, _metadata = _encode_preview(
-                source, marker, frame,
-                max_width=max_width,
-                quality=quality,
-            )
-            if buffer is None:
+            encoder = getattr(source, "get_encoded_jpeg", None)
+            if callable(encoder):
+                jpeg_bytes = encoder(
+                    frame,
+                    marker,
+                    _encode_jpeg_frame,
+                    max_width=_normalize_snapshot_max_width(max_width),
+                    quality=_normalize_jpeg_quality(quality),
+                )
+            else:
+                buffer, _metadata = _encode_preview(
+                    source,
+                    marker,
+                    frame,
+                    max_width=max_width,
+                    quality=quality,
+                )
+                jpeg_bytes = buffer.tobytes() if buffer is not None else None
+
+            if not jpeg_bytes:
                 time.sleep(0.1)
                 continue
 
@@ -268,10 +288,13 @@ def generate_live_mjpeg_stream(source, *, target_fps: int = 45, max_width: int =
             last_sent_at = time.monotonic()
             yield (
                 b"--frame\r\n"
-                b"Content-Type: image/jpeg\r\n\r\n" + buffer.tobytes() + b"\r\n"
+                b"Content-Type: image/jpeg\r\n\r\n" + jpeg_bytes + b"\r\n"
             )
     finally:
-        source.release()
+        try:
+            source.release(target_fps=fps)
+        except TypeError:
+            source.release()
 
 
 class ROIPositionRequest(BaseModel):
@@ -752,7 +775,11 @@ async def get_elevator_snapshot(
 
 
 @router.get('/{elevator_id}/decision-sample')
-async def get_decision_sample(elevator_id: str, request: Request):
+async def get_decision_sample(
+    elevator_id: str,
+    request: Request,
+    include_image: bool = Query(default=True),
+):
     service = get_elevator_service(request)
     monitor = service.get_monitor(elevator_id) if service else None
     getter = getattr(monitor, 'get_decision_sample', None)
@@ -760,12 +787,15 @@ async def get_decision_sample(elevator_id: str, request: Request):
     if sample is None:
         raise HTTPException(404, '尚无可用的同步判定画面，请等待新采样')
     frame = sample.pop('frame')
+    captured = datetime.fromisoformat(sample['captured_at'])
+    sample['age_seconds'] = max(0.0, (datetime.now() - captured).total_seconds())
+    if not include_image:
+        sample['image'] = None
+        return sample
     buffer, _ = await run_in_threadpool(_encode_jpeg_frame, frame, max_width=1280, quality=80)
     if buffer is None:
         raise HTTPException(503, '同步判定画面编码失败')
-    captured = datetime.fromisoformat(sample['captured_at'])
-    sample['age_seconds'] = max(0.0, (datetime.now()-captured).total_seconds())
-    sample['image'] = 'data:image/jpeg;base64,'+base64.b64encode(buffer.tobytes()).decode('ascii')
+    sample['image'] = 'data:image/jpeg;base64,' + base64.b64encode(buffer.tobytes()).decode('ascii')
     return sample
 
 

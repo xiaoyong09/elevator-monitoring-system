@@ -33,6 +33,12 @@ class ElevatorModel(str, Enum):
     ESCALATOR = "escalator"
 
 
+def _filter_dataclass_fields(cls, data: Optional[dict]) -> dict:
+    """Keep only declared dataclass field names when deserializing stored JSON."""
+    names = {item.name for item in fields(cls)}
+    return {key: value for key, value in (data or {}).items() if key in names}
+
+
 @dataclass
 class ROIPosition:
     """ROI geometry."""
@@ -45,6 +51,12 @@ class ROIPosition:
     name: str = ""
     frame_width: Optional[int] = None
     frame_height: Optional[int] = None
+
+    @classmethod
+    def from_dict(cls, data: Any) -> "ROIPosition":
+        if isinstance(data, cls):
+            return cls(**asdict(data))
+        return cls(**_filter_dataclass_fields(cls, data))
 
 
 @dataclass
@@ -147,10 +159,10 @@ class ElevatorCalibration:
         if parsed.get("door_baseline_reference_roi") and isinstance(
             parsed["door_baseline_reference_roi"], dict
         ):
-            parsed["door_baseline_reference_roi"] = ROIPosition(
-                **parsed["door_baseline_reference_roi"]
+            parsed["door_baseline_reference_roi"] = ROIPosition.from_dict(
+                parsed["door_baseline_reference_roi"]
             )
-        return cls(**parsed)
+        return cls(**_filter_dataclass_fields(cls, parsed))
 
     def ensure_door_baseline_reference(
         self,
@@ -224,7 +236,7 @@ class RecognitionProfile:
         for key in ("recommended_config", "previous_config"):
             if isinstance(parsed.get(key), dict):
                 parsed[key] = ElevatorConfig.from_dict(parsed[key])
-        return cls(**parsed)
+        return cls(**_filter_dataclass_fields(cls, parsed))
 
 
 @dataclass
@@ -288,8 +300,11 @@ class Elevator:
     @classmethod
     def from_dict(cls, data: dict) -> "Elevator":
         parsed = dict(data)
-        if "config" in parsed and isinstance(parsed["config"], dict):
-            parsed["config"] = ElevatorConfig.from_dict(parsed["config"])
+        if "config" in parsed:
+            if isinstance(parsed["config"], dict):
+                parsed["config"] = ElevatorConfig.from_dict(parsed["config"])
+            elif parsed["config"] is None:
+                parsed.pop("config")
         if "last_calibration" in parsed and isinstance(parsed["last_calibration"], dict):
             parsed["last_calibration"] = ElevatorCalibration.from_dict(parsed["last_calibration"])
         if "recognition_profile" in parsed and isinstance(parsed["recognition_profile"], dict):
@@ -308,10 +323,10 @@ class Elevator:
             parsed["last_frame_time"] = datetime.fromisoformat(parsed["last_frame_time"])
         if "rois" in parsed:
             parsed["rois"] = [
-                ROIPosition(**roi) if isinstance(roi, dict) else roi
-                for roi in parsed["rois"]
+                ROIPosition.from_dict(roi) if isinstance(roi, dict) else roi
+                for roi in (parsed["rois"] or [])
             ]
-        return cls(**parsed)
+        return cls(**_filter_dataclass_fields(cls, parsed))
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)

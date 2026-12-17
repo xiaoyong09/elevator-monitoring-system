@@ -13,6 +13,7 @@ websockets_hiddenimports = collect_submodules("websockets")
 datas = [
     (str(project_root / "frontend" / "dist"), "frontend/dist"),
     (str(project_root / "packaging" / "system.json"), "config"),
+    (str(project_root / "assets" / "models"), "assets/models"),
     (str(project_root / "docs" / "system-positioning.md"), "docs"),
     (str(project_root / "docs" / "portable-exe-usage.md"), "docs"),
     (str(project_root / "docs" / "pilot-acceptance-checklist.md"), "docs"),

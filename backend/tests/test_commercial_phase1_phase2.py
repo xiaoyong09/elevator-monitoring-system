@@ -339,3 +339,27 @@ def test_commercial_api_endpoints_and_license_quota_integration(tmp_path: Path, 
         bind_fallback_runtime(prev_fallback)
         for key, value in prev_state.items():
             setattr(app.state, key, value)
+
+
+def test_ebike_service_defaults_opt_in_and_filters_tiny_or_low_conf_coco(tmp_path: Path):
+    from backend.core.ebike_detector import EBikeDetector, EBikeSettings
+
+    svc = EBikeService(tmp_path)
+    assert svc.get_settings().enabled is False
+    disabled_res = svc.process_detections(
+        "el-1",
+        [{"class_id": 3, "label": "motorcycle", "confidence": 0.95}],
+        now=10.0,
+    )
+    assert disabled_res["triggered"] is False
+    assert disabled_res["reason"] == "disabled"
+
+    det = EBikeDetector(EBikeSettings())
+    tiny_and_low = [
+        {"class_id": 1, "label": "bicycle", "confidence": 0.92, "box": {"x": 1, "y": 1, "width": 16, "height": 18}},
+        {"class_id": 3, "label": "motorcycle", "confidence": 0.65, "box": {"x": 10, "y": 10, "width": 80, "height": 80}},
+    ]
+    for step in range(6):
+        res = det.evaluate_detections("el-1", tiny_and_low, now=20.0 + step * 0.5)
+        assert res["matched"] is False
+        assert res["triggered"] is False

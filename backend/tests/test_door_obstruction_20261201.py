@@ -257,3 +257,43 @@ http.server.HTTPServer(("127.0.0.1",int(sys.argv[1])),Handler).serve_forever()
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline and health() is not None: time.sleep(.1)
     assert health() is None
+
+
+def test_large_textured_obstacle_covering_over_80_percent_is_detected():
+    empty, _, roi = scene()
+    occupied = empty.copy()
+    # Fill >85% of the doorway ROI with textured obstacle pixels
+    yy, xx = np.ogrid[:80, :80]
+    pattern = 150 + ((xx * 7 + yy * 13) % 50)
+    occupied[12:68, 12:68] = pattern[12:68, 12:68, None]
+
+    detector = DoorwayObstruction()
+    detector.capture_empty([empty] * 6, roi)
+    for _ in range(4):
+        result = detector.update(occupied, roi, is_open=True, delta=0.5)
+
+    assert result["target_ratio"] > 0.8
+    assert result["stationary_target"] is True
+
+
+def test_prolonged_open_door_fallback_alarms_without_baseline(monkeypatch):
+    from backend.core.elevator_monitor import ElevatorMonitor, ElevatorConfig
+    from backend.core.door_detector import DoorDetection, DoorState
+
+    empty, _, _ = scene()
+    monitor = ElevatorMonitor(
+        ElevatorConfig(door_consecutive_frames=1, door_block_time=60, door_block_quiet_time=3)
+    )
+    monitor.set_door_roi(0, 0, 8, 20)
+    monkeypatch.setattr(monitor, "_get_elapsed_state_seconds", lambda: 0.5)
+    monkeypatch.setattr(monitor.door_detector, "detect_state", lambda _: DoorDetection(DoorState.OPEN, 2000))
+
+    alarms = []
+    monitor.register_callback("on_door_block", lambda *a, **kw: alarms.append(kw))
+
+    for _ in range(126):
+        monitor._process_frame(empty)
+
+    assert len(alarms) == 1
+    assert alarms[0]["obstruction_reason"] == "prolonged_door_open"
+    assert alarms[0]["door_timer"] >= 60

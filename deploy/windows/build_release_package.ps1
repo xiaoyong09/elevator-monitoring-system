@@ -369,6 +369,7 @@ function Test-PortableRuntimeBundle {
         (Join-Path $portableRoot "ElevatorMonitor.exe"),
         (Join-Path $internalRoot "python312.dll"),
         (Join-Path $internalRoot "frontend\dist\index.html"),
+        (Join-Path $internalRoot "assets\models\yolov8n.onnx"),
         $configPath
     )
     $missing = @($requiredPaths | Where-Object { -not (Test-Path $_) })

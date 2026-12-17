@@ -1,5 +1,10 @@
 <template>
-  <ScreenFrame class="dashboard-screen-frame" :data-screen-skin="screenSkin" title="电梯安全监控平台">
+  <ScreenFrame
+    class="dashboard-screen-frame"
+    :data-screen-skin="screenSkin"
+    :data-perf-lite="perfLiteMode ? 'true' : 'false'"
+    title="电梯安全监控平台"
+  >
     <template #left>
       <div class="screen-clock-card" :aria-label="`当前时间 ${currentFullDateLabel} ${currentTimeLabel}`">
         <div class="screen-clock-card__ring">
@@ -31,6 +36,15 @@
         <strong>后端未就绪/不可用</strong>
         <em>{{ backendReconnectHint }}</em>
       </div>
+      <button
+        type="button"
+        class="screen-skin-toggle"
+        :aria-pressed="perfLiteMode"
+        title="切换精简动效以降低显卡占用"
+        @click="togglePerfLiteMode"
+      >
+        {{ perfLiteMode ? '精简动效' : '完整动效' }}
+      </button>
       <button
         type="button"
         class="screen-skin-toggle"
@@ -280,8 +294,8 @@
             >
               <template v-if="slot.elevator">
                 <img
-                  v-if="shouldShowSnapshot(slot.elevator.id)"
-                  :src="getSnapshotUrl(slot.elevator.id, 640, 62)"
+                  v-if="dashboardVisible && shouldShowSnapshot(slot.elevator.id)"
+                  :src="getSnapshotUrl(slot.elevator.id, 640, 78)"
                   alt="分屏监控画面"
                   @load="handleSnapshotLoad(slot.elevator.id)"
                   @error="handleSnapshotError(slot.elevator.id)"
@@ -313,11 +327,11 @@
 
           <template v-else-if="featuredElevator">
             <img
-              v-if="shouldShowSnapshot(featuredElevator.id)"
-              :src="getSnapshotUrl(featuredElevator.id, 1080, 72)"
+              v-if="dashboardVisible && shouldShowSnapshot(featuredElevator.id)"
+              :src="getFeaturedVideoUrl(featuredElevator.id)"
               alt="主监控画面"
-              @load="handleSnapshotLoad(featuredElevator.id)"
-              @error="handleSnapshotError(featuredElevator.id)"
+              @load="handleFeaturedVideoLoad(featuredElevator.id)"
+              @error="handleFeaturedVideoError(featuredElevator.id)"
             />
             <div
               v-else
@@ -595,7 +609,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Plus,
@@ -620,6 +634,7 @@ import { useElevatorStore } from '../stores/elevator'
 import { useWorkOrderStore } from '../stores/workOrder'
 import {
   buildDashboardSnapshotUrl,
+  buildElevatorLivePreviewUrl,
   createSnapshotBackoffController,
 } from '../utils/dashboardSnapshot'
 import {
@@ -665,6 +680,8 @@ const initialNowMs = Date.now()
 const nowTick = ref(initialNowMs)
 const visualMetricsDayTick = ref(getShanghaiDayStartMs(initialNowMs) ?? initialNowMs)
 const snapshotTick = ref(Date.now())
+const featuredLiveToken = ref(Date.now())
+const featuredLiveFallback = ref(false)
 const selectedElevatorId = ref('')
 const leftMode = ref('devices')
 const deviceKeyword = ref('')
@@ -679,6 +696,31 @@ function readScreenSkin() {
     return localStorage.getItem(SCREEN_SKIN_STORAGE_KEY) === 'classic' ? 'classic' : 'shaft'
   } catch {
     return 'shaft'
+  }
+}
+
+const PERF_LITE_STORAGE_KEY = 'dashboard_perf_lite'
+
+function readPerfLitePreference() {
+  try {
+    const raw = localStorage.getItem(PERF_LITE_STORAGE_KEY)
+    if (raw === 'false') {
+      return false
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return true
+}
+
+const perfLiteMode = ref(readPerfLitePreference())
+
+function togglePerfLiteMode() {
+  perfLiteMode.value = !perfLiteMode.value
+  try {
+    localStorage.setItem(PERF_LITE_STORAGE_KEY, perfLiteMode.value ? 'true' : 'false')
+  } catch {
+    /* ignore storage errors */
   }
 }
 
@@ -951,6 +993,38 @@ function getSnapshotUrl(elevatorId, maxWidth = 480, quality = 65) {
   })
 }
 
+watch(
+  () => featuredElevator.value?.id,
+  () => {
+    featuredLiveFallback.value = false
+    featuredLiveToken.value = Date.now()
+  },
+)
+
+function getFeaturedVideoUrl(elevatorId) {
+  if (!featuredLiveFallback.value) {
+    return buildElevatorLivePreviewUrl(elevatorId, {
+      token: featuredLiveToken.value,
+      targetFps: 20,
+      maxWidth: 1280,
+      quality: 82,
+    })
+  }
+  return getSnapshotUrl(elevatorId, 1080, 82)
+}
+
+function handleFeaturedVideoLoad(elevatorId) {
+  handleSnapshotLoad(elevatorId)
+}
+
+function handleFeaturedVideoError(elevatorId) {
+  if (!featuredLiveFallback.value) {
+    featuredLiveFallback.value = true
+    return
+  }
+  handleSnapshotError(elevatorId)
+}
+
 function shouldShowSnapshot(elevatorId) {
   snapshotBackoffTick.value
   const diagnostics = elevatorStore.getMonitorDiagnostics(elevatorId)
@@ -1092,12 +1166,16 @@ async function handleOfflineAction(actionKey, elevator) {
   if (actionKey === 'start-monitor') {
     await elevatorStore.startMonitor(elevatorId)
     snapshotTick.value = Date.now()
+    featuredLiveFallback.value = false
+    featuredLiveToken.value = Date.now()
     return
   }
 
   if (actionKey === 'refresh-diagnostics') {
     await elevatorStore.fetchMonitorDiagnostics(elevatorId)
     snapshotTick.value = Date.now()
+    featuredLiveFallback.value = false
+    featuredLiveToken.value = Date.now()
     return
   }
 
@@ -1345,8 +1423,10 @@ function updateDashboardClock(nowMs = Date.now()) {
 }
 
 function isDashboardVisible() {
-  return document.visibilityState === 'visible'
+  return typeof document === 'undefined' || document.visibilityState === 'visible'
 }
+
+const dashboardVisible = ref(isDashboardVisible())
 
 function stopDashboardTimers() {
   if (refreshTimer) {
@@ -1387,7 +1467,9 @@ async function resumeDashboardRefresh() {
 }
 
 function handleDashboardVisibilityChange() {
-  if (isDashboardVisible()) {
+  dashboardVisible.value = isDashboardVisible()
+  if (dashboardVisible.value) {
+    featuredLiveToken.value = Date.now()
     void resumeDashboardRefresh()
     return
   }
@@ -3099,6 +3181,7 @@ if (import.meta.hot) {
   min-height: 0;
   height: 100%;
   overflow: hidden;
+  contain: layout paint;
   border: 1px solid rgba(74, 162, 255, 0.76);
   background: #000;
   box-shadow: inset 0 0 0 1px rgba(145, 210, 255, 0.08), 0 0 24px rgba(32, 107, 238, 0.2);
@@ -3106,31 +3189,15 @@ if (import.meta.hot) {
 
 .main-video::before,
 .main-video::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.main-video::before {
-  background:
-    linear-gradient(180deg, rgba(56, 214, 255, 0.05), transparent 18%, transparent 82%, rgba(56, 214, 255, 0.05)),
-    repeating-linear-gradient(180deg, rgba(92, 181, 255, 0.045) 0 1px, transparent 1px 5px);
-  mix-blend-mode: screen;
-}
-
-.main-video::after {
-  height: 42%;
-  background: linear-gradient(180deg, transparent, rgba(56, 214, 255, 0.08), transparent);
-  animation: videoScan 5.2s linear infinite;
+  content: none;
 }
 
 .main-video img {
   width: 100%;
   height: 100%;
   min-height: 0;
-  object-fit: cover;
+  object-fit: contain;
+  background: #030713;
 }
 
 .video-wall {
@@ -3161,6 +3228,7 @@ if (import.meta.hot) {
 .video-wall__tile {
   position: relative;
   overflow: hidden;
+  contain: layout paint;
   min-height: 0;
   border: 1px solid rgba(74, 162, 255, 0.42);
   border-radius: 3px;
@@ -3182,7 +3250,15 @@ if (import.meta.hot) {
   transform: translateY(-1px);
 }
 
-.video-wall__tile img,
+.video-wall__tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #030713;
+}
+
 .video-wall__blank,
 .video-wall-offline {
   display: block;
@@ -4806,5 +4882,21 @@ if (import.meta.hot) {
     justify-content: center;
     flex-wrap: wrap;
   }
+}
+
+:global(.dashboard-screen-frame[data-perf-lite='true']::before),
+:global(.dashboard-screen-frame[data-perf-lite='true']::after),
+:global(.dashboard-screen-frame[data-perf-lite='true'] *),
+:global(.dashboard-screen-frame[data-perf-lite='true'] *::before),
+:global(.dashboard-screen-frame[data-perf-lite='true'] *::after) {
+  animation: none !important;
+  will-change: auto !important;
+  backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+}
+
+:global(.dashboard-screen-frame[data-perf-lite='true'] .screen-clock-card__ring::after),
+:global(.dashboard-screen-frame[data-perf-lite='true'] .screen-frame__title h1) {
+  filter: none !important;
 }
 </style>

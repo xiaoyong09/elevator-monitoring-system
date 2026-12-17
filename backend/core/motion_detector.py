@@ -27,6 +27,7 @@ class MotionConfig:
     diff_threshold_ratio: float = 0.1
     flow_weight: float = 0.6
     diff_weight: float = 0.4
+    flow_max_dim: int = 320
 
 
 class MotionDetector:
@@ -41,17 +42,39 @@ class MotionDetector:
 
     def __init__(self, config: Optional[MotionConfig] = None, mask: Optional[np.ndarray] = None):
         self.config = config or MotionConfig()
-        self.mask = mask
+        self.mask = None
+        self._mask_bool: Optional[np.ndarray] = None
+        self._scaled_mask_cache: Optional[tuple[tuple[int, int], np.ndarray]] = None
         self._background: Optional[np.ndarray] = None
         self._prev_gray: Optional[np.ndarray] = None
         self._flow_history = deque(maxlen=30)
         self._diff_history = deque(maxlen=30)
         self._is_running = False
+        if mask is not None and mask.size > 0:
+            self.set_mask(mask)
 
     def set_mask(self, mask: np.ndarray):
         """设置屏蔽掩码"""
         if mask is not None and mask.size > 0:
             self.mask = mask.astype(np.uint8)
+            self._mask_bool = self.mask > 0
+            self._scaled_mask_cache = None
+
+    def _get_flow_mask(self, shape: Tuple[int, int]) -> Optional[np.ndarray]:
+        if self._mask_bool is None or self.mask is None:
+            return None
+        if self._mask_bool.shape[:2] == shape:
+            return self._mask_bool
+        if self._scaled_mask_cache is not None and self._scaled_mask_cache[0] == shape:
+            return self._scaled_mask_cache[1]
+        resized = cv2.resize(
+            self.mask,
+            (shape[1], shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        )
+        mask_bool = resized > 0
+        self._scaled_mask_cache = (shape, mask_bool)
+        return mask_bool
 
     def detect_optical_flow(self, prev_frame: np.ndarray, curr_frame: np.ndarray) -> Tuple[float, float]:
         """计算平均光流幅度与方向"""
@@ -62,9 +85,20 @@ class MotionDetector:
         prev_gray = prev_frame if prev_frame.ndim == 2 else cv2.cvtColor(prev_frame, cv2.COLOR_BGR2GRAY)
         curr_gray = curr_frame if curr_frame.ndim == 2 else cv2.cvtColor(curr_frame, cv2.COLOR_BGR2GRAY)
 
+        h, w = curr_gray.shape[:2]
+        max_dim = max(64, int(getattr(self.config, "flow_max_dim", 320) or 320))
+        scale = 1.0
+        flow_prev = prev_gray
+        flow_curr = curr_gray
+        if max(h, w) > max_dim:
+            scale = max_dim / float(max(h, w))
+            target_size = (max(16, int(round(w * scale))), max(16, int(round(h * scale))))
+            flow_prev = cv2.resize(prev_gray, target_size, interpolation=cv2.INTER_AREA)
+            flow_curr = cv2.resize(curr_gray, target_size, interpolation=cv2.INTER_AREA)
+
         flow = cv2.calcOpticalFlowFarneback(
-            prev_gray,
-            curr_gray,
+            flow_prev,
+            flow_curr,
             None,
             self.config.flow_pyr_scale,
             self.config.flow_levels,
@@ -76,11 +110,13 @@ class MotionDetector:
         )
 
         magnitude, angle = cv2.cartToPolar(flow[..., 0], flow[..., 1])
+        if scale < 1.0:
+            magnitude = magnitude / scale
 
         # 用 mask 过滤统计区域：在完整光流计算后再屏蔽，避免 0 像素边缘
         # 产生虚假光流，同时只统计 ROI 内的真实运动。
-        if self.mask is not None:
-            roi = self.mask > 0
+        roi = self._get_flow_mask(magnitude.shape[:2])
+        if roi is not None:
             magnitude = magnitude[roi]
             angle = angle[roi]
 
@@ -98,7 +134,7 @@ class MotionDetector:
         if background is None or curr_frame is None:
             return 0.0
 
-        bg_gray = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
+        bg_gray = background if background.ndim == 2 else cv2.cvtColor(background, cv2.COLOR_BGR2GRAY)
         curr_gray = curr_frame if curr_frame.ndim == 2 else cv2.cvtColor(curr_frame, cv2.COLOR_BGR2GRAY)
 
         diff = cv2.absdiff(bg_gray, curr_gray)
@@ -111,9 +147,8 @@ class MotionDetector:
 
         # 用 mask 过滤统计区域：分母改为 mask 内有效像素数，避免 ROI 较小时
         # diff_ratio 被整帧面积稀释，从而更真实反映 ROI 内的变化比例。
-        if self.mask is not None:
-            roi = self.mask > 0
-            masked_diff = diff_thresh[roi]
+        if self._mask_bool is not None and self._mask_bool.shape[:2] == diff_thresh.shape[:2]:
+            masked_diff = diff_thresh[self._mask_bool]
             return float(np.count_nonzero(masked_diff) / max(masked_diff.size, 1))
 
         return float(np.count_nonzero(diff_thresh) / diff_thresh.size)
@@ -123,13 +158,13 @@ class MotionDetector:
         if frame is None:
             return False, {}
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        gray = frame if frame.ndim == 2 else cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         if self._prev_gray is None:
             self._prev_gray = gray
-            self._background = frame.copy()
+            self._background = gray.copy()
             return False, {"flow_mag": 0, "diff_ratio": 0, "confidence": 0}
 
-        # prev_gray 已是单通道，直接传给光流计算，避免 BGR↔Gray 冗余转换
+        # prev_gray 与 gray 均为单通道，直接复用避免冗余 BGR↔Gray 转换
         flow_mag, flow_angle = self.detect_optical_flow(self._prev_gray, gray)
         diff_ratio = self.detect_frame_diff(self._background, gray)
 
@@ -147,7 +182,9 @@ class MotionDetector:
 
         if not is_running:
             alpha = 0.01
-            self._background = cv2.addWeighted(self._background, 1 - alpha, frame, alpha, 0)
+            if self._background.ndim != 2:
+                self._background = cv2.cvtColor(self._background, cv2.COLOR_BGR2GRAY)
+            self._background = cv2.addWeighted(self._background, 1 - alpha, gray, alpha, 0)
 
         self._prev_gray = gray
         self._is_running = is_running

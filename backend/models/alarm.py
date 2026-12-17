@@ -2,7 +2,7 @@
 报警记录模型
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 import json
@@ -95,7 +95,8 @@ class Alarm:
             parsed["created_at"] = datetime.fromisoformat(parsed["created_at"])
         if "updated_at" in parsed and isinstance(parsed["updated_at"], str):
             parsed["updated_at"] = datetime.fromisoformat(parsed["updated_at"])
-        return cls(**parsed)
+        names = {item.name for item in fields(cls)}
+        return cls(**{key: value for key, value in parsed.items() if key in names})
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False)

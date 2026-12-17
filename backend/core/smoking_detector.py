@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import math
 import hashlib
+import os
 from pathlib import Path
 import time
 
@@ -13,7 +14,18 @@ from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
 
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / 'assets/models/smoking/smoking.onnx'
+def _resolve_default_smoking_model() -> Path:
+    relative = Path("assets/models/smoking/smoking.onnx")
+    for env_key in ("ELEVATOR_MONITOR_RUNTIME_ROOT", "ELEVATOR_MONITOR_RESOURCE_ROOT"):
+        root = str(os.environ.get(env_key) or "").strip()
+        if root:
+            candidate = Path(root) / relative
+            if candidate.is_file():
+                return candidate
+    return Path(__file__).resolve().parents[2] / relative
+
+
+DEFAULT_MODEL = _resolve_default_smoking_model()
 
 
 class SmokingSettings(BaseModel):

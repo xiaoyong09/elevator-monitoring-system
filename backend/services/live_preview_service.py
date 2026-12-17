@@ -122,16 +122,23 @@ class LivePreviewSource:
         self._last_error = ""
         self._state = "idle"
         self._consumer_count = 0
+        self._consumer_fps_requests: list[int] = []
         self._idle_since: Optional[float] = None
+        self._encode_lock = threading.Lock()
+        self._encoded_cache: Dict[Tuple[Optional[int], Optional[int], int], bytes] = {}
+        self._encoded_cache_marker: Optional[int] = None
 
     def update_settings(self, settings: LivePreviewSettings) -> None:
         with self._condition:
             self._settings = settings
             self._condition.notify_all()
 
-    def acquire(self) -> None:
+    def acquire(self, target_fps: Optional[int] = None) -> None:
         with self._condition:
             self._consumer_count += 1
+            if target_fps is not None:
+                bounded_fps = max(1, min(self._settings.max_fps, _coerce_int(target_fps, self._settings.target_fps)))
+                self._consumer_fps_requests.append(bounded_fps)
             self._idle_since = None
             should_start = not self._thread or not self._thread.is_alive()
             if should_start:
@@ -145,10 +152,18 @@ class LivePreviewSource:
                 self._thread.start()
             self._condition.notify_all()
 
-    def release(self) -> None:
+    def release(self, target_fps: Optional[int] = None) -> None:
         should_stop_now = False
         with self._condition:
             self._consumer_count = max(0, self._consumer_count - 1)
+            if target_fps is not None and self._consumer_fps_requests:
+                bounded_fps = max(1, min(self._settings.max_fps, _coerce_int(target_fps, self._settings.target_fps)))
+                try:
+                    self._consumer_fps_requests.remove(bounded_fps)
+                except ValueError:
+                    self._consumer_fps_requests.pop(0)
+            elif self._consumer_count == 0:
+                self._consumer_fps_requests.clear()
             if self._consumer_count == 0:
                 self._idle_since = self._clock()
                 should_stop_now = self._settings.idle_timeout_seconds <= 0
@@ -161,6 +176,7 @@ class LivePreviewSource:
         self._stop_event.set()
         with self._condition:
             self._consumer_count = 0
+            self._consumer_fps_requests.clear()
             self._idle_since = self._clock()
             self._condition.notify_all()
 
@@ -178,24 +194,71 @@ class LivePreviewSource:
         thread = self._thread
         return bool(thread and thread.is_alive())
 
-    def wait_for_frame(self, last_marker=None, timeout_seconds: float = 2.0) -> Tuple[object, Optional[int]]:
+    def wait_for_frame(
+        self,
+        last_marker=None,
+        timeout_seconds: float = 2.0,
+        *,
+        copy: bool = True,
+    ) -> Tuple[object, Optional[int]]:
         deadline = self._clock() + timeout_seconds
         with self._condition:
             while not self._stop_event.is_set():
                 if self._latest_frame is not None and self._frame_sequence != last_marker:
-                    return self._latest_frame.copy(), self._frame_sequence
+                    frame = self._latest_frame.copy() if copy else self._latest_frame
+                    return frame, self._frame_sequence
 
                 remaining = deadline - self._clock()
                 if remaining <= 0:
                     if self._latest_frame is not None:
-                        return self._latest_frame.copy(), self._frame_sequence
+                        frame = self._latest_frame.copy() if copy else self._latest_frame
+                        return frame, self._frame_sequence
                     return None, last_marker
 
                 self._condition.wait(timeout=min(remaining, 0.25))
 
             if self._latest_frame is not None:
-                return self._latest_frame.copy(), self._frame_sequence
+                frame = self._latest_frame.copy() if copy else self._latest_frame
+                return frame, self._frame_sequence
             return None, last_marker
+
+    def get_encoded_jpeg(
+        self,
+        frame,
+        marker: Optional[int],
+        encode_fn: Callable[..., Tuple[object, object]],
+        *,
+        max_width: Optional[int],
+        quality: int,
+    ) -> Optional[bytes]:
+        if frame is None:
+            return None
+
+        cache_key = (marker, max_width, int(quality))
+        if marker is not None:
+            with self._encode_lock:
+                if marker != self._encoded_cache_marker:
+                    self._encoded_cache.clear()
+                    self._encoded_cache_marker = marker
+                cached = self._encoded_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+
+        buffer, _ = encode_fn(frame, max_width=max_width, quality=quality)
+        if buffer is None:
+            return None
+        payload = buffer.tobytes()
+
+        if marker is not None:
+            with self._encode_lock:
+                if marker != self._encoded_cache_marker:
+                    self._encoded_cache.clear()
+                    self._encoded_cache_marker = marker
+                if len(self._encoded_cache) >= 2:
+                    self._encoded_cache.clear()
+                self._encoded_cache[cache_key] = payload
+
+        return payload
 
     def get_status(self) -> Dict[str, object]:
         with self._condition:
@@ -236,7 +299,10 @@ class LivePreviewSource:
             return cv2.VideoCapture(self.stream_url)
 
         last_capture = None
-        for ffmpeg_options in ("rtsp_transport;tcp", "rtsp_transport;udp"):
+        for ffmpeg_options in (
+            "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;200000",
+            "rtsp_transport;udp|fflags;nobuffer|flags;low_delay|max_delay;200000",
+        ):
             if last_capture is not None:
                 self._release_capture(last_capture)
             capture = self._create_ffmpeg_capture(settings, ffmpeg_options)
@@ -287,10 +353,18 @@ class LivePreviewSource:
                 return False
             return self._clock() - self._idle_since >= settings.idle_timeout_seconds
 
+    def _get_publish_fps(self, settings: LivePreviewSettings) -> int:
+        with self._condition:
+            if self._consumer_fps_requests:
+                return max(1, min(settings.max_fps, max(self._consumer_fps_requests)))
+            return max(1, settings.max_fps)
+
     def _run(self) -> None:
         capture = None
         frames_in_window = 0
         fps_window_started_at = self._clock()
+        last_published_at = 0.0
+        is_rtsp = str(self.stream_url or "").strip().lower().startswith("rtsp://")
 
         try:
             while not self._stop_event.is_set():
@@ -321,14 +395,55 @@ class LivePreviewSource:
                         self._condition.notify_all()
 
                 frame_started_at = self._clock()
-                try:
-                    ok, frame = capture.read()
-                except Exception as exc:
-                    ok = False
-                    frame = None
-                    error = str(exc) or "frame_read_failed"
+                publish_fps = self._get_publish_fps(settings)
+                min_publish_interval = 1.0 / max(1, publish_fps)
+                use_grab_drain = (
+                    is_rtsp
+                    and callable(getattr(capture, "grab", None))
+                    and callable(getattr(capture, "retrieve", None))
+                )
+
+                if use_grab_drain:
+                    try:
+                        grabbed = bool(capture.grab())
+                    except Exception as exc:
+                        grabbed = False
+                        error = str(exc) or "frame_read_failed"
+                    else:
+                        error = "frame_read_failed"
+
+                    if not grabbed:
+                        self._release_capture(capture)
+                        capture = None
+                        with self._condition:
+                            self._state = "recovering"
+                            self._last_error = error
+                            self._read_failures += 1
+                            self._condition.notify_all()
+                        self._stop_event.wait(0.1)
+                        continue
+
+                    now = self._clock()
+                    if self._latest_frame is not None and (now - last_published_at) < min_publish_interval:
+                        continue
+
+                    try:
+                        ok, frame = capture.retrieve()
+                    except Exception as exc:
+                        ok = False
+                        frame = None
+                        error = str(exc) or "frame_read_failed"
+                    else:
+                        error = "frame_read_failed"
                 else:
-                    error = "frame_read_failed"
+                    try:
+                        ok, frame = capture.read()
+                    except Exception as exc:
+                        ok = False
+                        frame = None
+                        error = str(exc) or "frame_read_failed"
+                    else:
+                        error = "frame_read_failed"
 
                 if not ok or frame is None:
                     self._release_capture(capture)
@@ -342,6 +457,7 @@ class LivePreviewSource:
                     continue
 
                 now = self._clock()
+                last_published_at = now
                 frames_in_window += 1
                 elapsed = now - fps_window_started_at
                 with self._condition:
@@ -356,11 +472,10 @@ class LivePreviewSource:
                         fps_window_started_at = now
                     self._condition.notify_all()
 
-                settings = self._get_settings()
-                min_interval = 1.0 / max(1, settings.max_fps)
-                remaining = min_interval - (self._clock() - frame_started_at)
-                if remaining > 0:
-                    self._stop_event.wait(remaining)
+                if not use_grab_drain:
+                    remaining = min_publish_interval - (self._clock() - frame_started_at)
+                    if remaining > 0:
+                        self._stop_event.wait(remaining)
         finally:
             self._release_capture(capture)
             with self._condition:

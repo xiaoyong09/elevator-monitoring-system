@@ -112,6 +112,21 @@ def _is_unsafe_runtime_storage_path(path_value: str, runtime_root: Path, source_
     return False
 
 
+def sync_bundled_models(source_root: Path, runtime_root: Path) -> Optional[Path]:
+    source_models = source_root / "assets" / "models"
+    runtime_models = runtime_root / "assets" / "models"
+    if source_models.is_dir():
+        _copy_missing_items(source_models, runtime_models)
+
+    for candidate in (
+        runtime_models / "yolov8n.onnx",
+        source_models / "yolov8n.onnx",
+    ):
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
 def sanitize_runtime_config(config_path: Path, runtime_root: Path, source_root: Path) -> bool:
     defaults = build_default_runtime_config()
     payload = {}
@@ -137,6 +152,27 @@ def sanitize_runtime_config(config_path: Path, runtime_root: Path, source_root: 
             if sanitized.get(key) != fallback:
                 sanitized[key] = fallback
                 changed = True
+
+    bundled_model = sync_bundled_models(source_root, runtime_root)
+    if bundled_model is not None:
+        existing_raw = str(sanitized.get("ai_vision_model_path") or "").strip()
+        existing_valid = False
+        resolved_existing = None
+        if existing_raw:
+            candidate = Path(existing_raw)
+            if candidate.is_file():
+                existing_valid = True
+            elif not candidate.is_absolute() and (runtime_root / candidate).is_file():
+                existing_valid = True
+                resolved_existing = (runtime_root / candidate).resolve()
+
+        if not existing_valid:
+            sanitized["ai_vision_model_path"] = str(bundled_model)
+            sanitized["ai_vision_enabled"] = True
+            changed = True
+        elif resolved_existing is not None and str(resolved_existing) != existing_raw:
+            sanitized["ai_vision_model_path"] = str(resolved_existing)
+            changed = True
 
     if changed or not config_path.exists():
         config_path.parent.mkdir(parents=True, exist_ok=True)

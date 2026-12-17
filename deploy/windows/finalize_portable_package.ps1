@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $distRoot = Join-Path $projectRoot "dist\ElevatorMonitor"
@@ -53,6 +53,12 @@ if (Test-Path $dsChecklist) {
 
 if (Test-Path $dsQuickstart) {
     Copy-Item -LiteralPath $dsQuickstart -Destination (Join-Path $docsRoot "ds-ipc-k34h-lt-field-quickstart.md") -Force
+}
+
+if (Test-Path (Join-Path $projectRoot "docs")) {
+    Get-ChildItem -LiteralPath (Join-Path $projectRoot "docs") -File -Filter *.docx | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $docsRoot $_.Name) -Force
+    }
 }
 
 if (Test-Path $outputDocRoot) {

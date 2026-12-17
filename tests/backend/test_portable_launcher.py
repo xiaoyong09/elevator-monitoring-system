@@ -362,3 +362,48 @@ def test_migrate_legacy_runtime_state_copies_existing_install_data_without_overw
         assert (runtime_root / "data" / "elevator.db").read_text(encoding="utf-8") == "runtime-db"
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def test_sanitize_runtime_config_syncs_bundled_models_and_heals_missing_model_path():
+    temp_dir = make_test_dir("portable-sync-models")
+    source_root = temp_dir / "bundle"
+    runtime_root = temp_dir / "runtime"
+    bundled_yolo = source_root / "assets" / "models" / "yolov8n.onnx"
+    bundled_smoking = source_root / "assets" / "models" / "smoking" / "smoking.onnx"
+    bundled_yolo.parent.mkdir(parents=True, exist_ok=True)
+    bundled_smoking.parent.mkdir(parents=True, exist_ok=True)
+    bundled_yolo.write_bytes(b"yolo-onnx")
+    bundled_smoking.write_bytes(b"smoking-onnx")
+
+    config_path = runtime_root / "config" / "system.json"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(
+        json.dumps(
+            {
+                "db_path": "./data/elevator.db",
+                "log_path": "./logs",
+                "ai_vision_enabled": False,
+                "ai_vision_model_path": "./assets/models/yolo11n.onnx",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    try:
+        changed = sanitize_runtime_config(
+            config_path=config_path,
+            runtime_root=runtime_root,
+            source_root=source_root,
+        )
+
+        payload = json.loads(config_path.read_text(encoding="utf-8"))
+        expected_yolo = (runtime_root / "assets" / "models" / "yolov8n.onnx").resolve()
+        expected_smoking = (runtime_root / "assets" / "models" / "smoking" / "smoking.onnx").resolve()
+
+        assert changed is True
+        assert expected_yolo.is_file()
+        assert expected_smoking.is_file()
+        assert payload["ai_vision_enabled"] is True
+        assert Path(payload["ai_vision_model_path"]).resolve() == expected_yolo
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)

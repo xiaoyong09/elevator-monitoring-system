@@ -103,3 +103,27 @@ def test_reset_clears_state(frame_size):
     assert det._prev_gray is None
     assert det._background is None
     assert len(det._flow_history) == 0
+
+
+def test_1080p_downscaled_optical_flow_respects_mask():
+    """1080p 下缩放光流应正常检测掩码内运动并忽略掩码外运动"""
+    h, w = 1080, 1920
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[:, :640] = 255
+
+    det = MotionDetector(MotionConfig(flow_threshold=0.5, diff_threshold_ratio=0.1), mask=mask)
+    rng = np.random.default_rng(42)
+    f1 = rng.integers(10, 40, (h, w, 3), dtype=np.uint8)
+    f2 = f1.copy()
+    f2[:, 1000:1500] = rng.integers(120, 200, (h, 500, 3), dtype=np.uint8)
+
+    det.detect(f1)
+    running_outside, stats_outside = det.detect(f2)
+    assert running_outside is False
+    assert stats_outside["flow_mag"] < 0.2
+
+    f3 = f2.copy()
+    f3[:, 100:500] = rng.integers(120, 200, (h, 400, 3), dtype=np.uint8)
+    running_inside, stats_inside = det.detect(f3)
+    assert stats_inside["flow_mag"] > 0.5
+    assert running_inside is True

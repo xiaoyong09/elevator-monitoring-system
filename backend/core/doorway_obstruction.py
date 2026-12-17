@@ -102,7 +102,7 @@ class DoorwayObstruction:
             patch, _ = self.patch(frame, roi)
             active_ratio = float(np.mean(cv2.absdiff(self.previous, patch) >= 20)) if self.previous is not None else 0.0
             self.previous = patch
-            active = active_ratio >= .015
+            active = active_ratio >= .03
             if not self.verified or self.reference is None:
                 # An occupied first frame must never become a verified empty reference.
                 result.update(active=active, activity_ratio=round(active_ratio, 4))
@@ -115,7 +115,11 @@ class DoorwayObstruction:
             count, _, components, _ = cv2.connectedComponentsWithStats(foreground, connectivity=8)
             largest = max((int(components[i, cv2.CC_STAT_AREA]) for i in range(1, count)), default=0)
             ratio = float(np.mean(foreground))
-            present = .025 <= ratio <= .8 and largest >= 32
+            present = (
+                ratio >= 0.025
+                and largest >= 32
+                and not (ratio > 0.92 and float(np.std(signed)) < 6.0)
+            )
             stationary = present and not active
             self.stationary_seconds = self.stationary_seconds + max(0.0, delta) if stationary else 0.0
             result.update(active=active, activity_ratio=round(active_ratio, 4), target_ratio=round(ratio, 4),

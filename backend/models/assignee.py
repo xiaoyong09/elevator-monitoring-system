@@ -1,4 +1,4 @@
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from typing import Optional
 
@@ -29,4 +29,5 @@ class Assignee:
             parsed["updated_at"] = datetime.fromisoformat(parsed["updated_at"])
         if "is_active" in parsed:
             parsed["is_active"] = bool(parsed["is_active"])
-        return cls(**parsed)
+        names = {item.name for item in fields(cls)}
+        return cls(**{key: value for key, value in parsed.items() if key in names})

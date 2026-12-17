@@ -1,4 +1,4 @@
-﻿from dataclasses import asdict, dataclass, field
+﻿from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 from typing import Optional
@@ -85,6 +85,7 @@ class WorkOrder:
             parsed["timeline"] = parsed.pop("timeline_json")
         parsed["timeline"] = list(parsed.get("timeline") or [])
         parsed["reminder_count"] = int(parsed.get("reminder_count") or 0)
-        return cls(**parsed)
+        names = {item.name for item in fields(cls)}
+        return cls(**{key: value for key, value in parsed.items() if key in names})
 
 

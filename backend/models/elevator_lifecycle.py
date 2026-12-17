@@ -1,6 +1,6 @@
 """Elevator lifecycle domain models."""
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional
@@ -71,4 +71,5 @@ class ElevatorLifecycleEvent:
                 parsed[key] = datetime.fromisoformat(parsed[key])
         parsed["is_deleted"] = bool(parsed.get("is_deleted", False))
         parsed["attachments"] = list(parsed.get("attachments") or [])
-        return cls(**parsed)
+        names = {item.name for item in fields(cls)}
+        return cls(**{key: value for key, value in parsed.items() if key in names})

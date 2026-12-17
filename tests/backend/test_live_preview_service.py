@@ -135,3 +135,28 @@ def test_live_preview_normalizers_keep_operator_preview_bounds():
     assert normalize_live_preview_max_width(9999) == 1920
     assert normalize_live_preview_quality(20) == 40
     assert normalize_live_preview_quality(100) == 95
+
+
+def test_live_preview_source_caches_encoded_jpeg_by_marker_and_params():
+    source = LivePreviewSource("elevator-1", "rtsp://camera/live")
+    frame = np.full((16, 16, 3), fill_value=120, dtype=np.uint8)
+    calls = []
+
+    class FakeBuf:
+        def __init__(self, payload: bytes):
+            self._payload = payload
+
+        def tobytes(self) -> bytes:
+            return self._payload
+
+    def fake_encode(img, *, max_width=None, quality=80):
+        calls.append((max_width, quality))
+        return FakeBuf(f"jpg:{len(calls)}:{max_width}:{quality}".encode("ascii")), {"width": 16, "height": 16, "quality": quality}
+
+    first = source.get_encoded_jpeg(frame, 1, fake_encode, max_width=1280, quality=82)
+    second = source.get_encoded_jpeg(frame, 1, fake_encode, max_width=1280, quality=82)
+    third = source.get_encoded_jpeg(frame, 2, fake_encode, max_width=1280, quality=82)
+
+    assert first == second
+    assert third != first
+    assert len(calls) == 2
