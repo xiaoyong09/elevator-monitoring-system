@@ -6,6 +6,7 @@ from backend.services.live_preview_service import (
     LivePreviewManager,
     LivePreviewSettings,
     LivePreviewSource,
+    MonitorFramePreviewSource,
     normalize_live_preview_max_width,
     normalize_live_preview_quality,
     normalize_live_preview_target_fps,
@@ -160,3 +161,67 @@ def test_live_preview_source_caches_encoded_jpeg_by_marker_and_params():
     assert first == second
     assert third != first
     assert len(calls) == 2
+
+
+def test_monitor_frame_preview_source_reuses_monitor_frames_and_preview_cache():
+    from backend.core.elevator_monitor import ElevatorConfig, ElevatorMonitor
+
+    monitor = ElevatorMonitor(ElevatorConfig(elevator_id="elev-shared"))
+    monitor._is_running = True
+    frame = np.full((24, 32, 3), fill_value=90, dtype=np.uint8)
+    monitor._handle_frame_success(frame)
+
+    adapter = MonitorFramePreviewSource(monitor)
+    received, marker = adapter.wait_for_frame(None, timeout_seconds=0.2)
+    assert received is not None
+    assert marker == 1
+
+    calls = []
+
+    class FakeBuf:
+        def __init__(self, payload: bytes):
+            self._payload = payload
+
+        def tobytes(self) -> bytes:
+            return self._payload
+
+    def fake_encode(img, *, max_width=None, quality=80):
+        calls.append((max_width, quality))
+        return FakeBuf(b"shared-jpg"), {"width": 32, "height": 24, "quality": quality}
+
+    assert adapter.get_encoded_jpeg(received, marker, fake_encode, max_width=1280, quality=80) == b"shared-jpg"
+    assert adapter.get_encoded_jpeg(received, marker, fake_encode, max_width=1280, quality=80) == b"shared-jpg"
+    assert len(calls) == 1
+
+
+def test_elevator_service_get_live_preview_source_prefers_running_monitor(tmp_path):
+    from backend.models.config import SystemConfig
+    from backend.models.elevator import Elevator
+    from backend.services.alarm_service import AlarmService
+    from backend.services.database import DatabaseService
+    from backend.services.elevator_service import ElevatorService
+
+    db = DatabaseService(str(tmp_path / "elevator.db"))
+    alarm_service = AlarmService(db)
+    service = ElevatorService(db, alarm_service, system_config=SystemConfig())
+    elev = Elevator(id="e1", name="一号梯", rtsp_url="rtsp://127.0.0.1:554/stream")
+    service._elevators["e1"] = elev
+
+    source_idle, _ = service.get_live_preview_source("e1")
+    assert isinstance(source_idle, LivePreviewSource)
+
+    class FakeRunningMonitor:
+        elevator_id = "e1"
+        config = type("Cfg", (), {"rtsp_url": elev.rtsp_url})()
+
+        def is_running(self):
+            return True
+
+        def wait_for_preview_frame(self, last_marker=None, timeout_seconds=2.0, *, copy=False):
+            return None, last_marker
+
+    service._monitors["e1"] = FakeRunningMonitor()
+    source_shared, _ = service.get_live_preview_source("e1")
+    assert isinstance(source_shared, MonitorFramePreviewSource)
+    assert source_shared.get_status()["shared_monitor_stream"] is True
+    service.live_preview_manager.stop_all()

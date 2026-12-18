@@ -40,7 +40,7 @@ class AIVisionConfig:
     enabled: bool = False
     backend: str = "opencv_dnn_onnx"
     model_path: str = ""
-    input_size: int = 320
+    input_size: int = 640
     confidence_threshold: float = 0.35
     nms_threshold: float = 0.45
     min_interval_seconds: float = 1.0
@@ -51,9 +51,16 @@ class AIVisionConfig:
     labels: list[str] = field(default_factory=lambda: list(COCO_LABELS))
     dnn_engine: str = "auto"
     result_max_age_seconds: float = 3.0
+    runtime: str = ""
+    pool_size: int = 0
 
     def __post_init__(self):
         self.dnn_engine = normalize_dnn_engine(self.dnn_engine)
+        self.runtime = str(self.runtime or "").strip().lower()
+        try:
+            self.pool_size = max(0, min(16, int(self.pool_size or 0)))
+        except (TypeError, ValueError):
+            self.pool_size = 0
 
 
 _pool_lock = threading.Lock()
@@ -95,14 +102,61 @@ class _ModelPool:
             self._condition.notify_all()
 
 
-def model_pool_size() -> int:
+_HARDWARE_RUNTIMES = {"directml", "cuda", "openvino"}
+
+
+def _auto_select_runtime() -> str:
+    caps = detect_accelerator_capabilities()
+    if not caps.get("onnxruntime_installed"):
+        return "opencv"
+    providers = set(caps.get("available_providers") or [])
+    if "CUDAExecutionProvider" in providers:
+        return "cuda"
+    if "DmlExecutionProvider" in providers:
+        return "directml"
+    if "OpenVINOExecutionProvider" in providers:
+        return "openvino"
+    return "opencv"
+
+
+def resolve_ai_runtime_and_pool(config: Optional[AIVisionConfig] = None) -> tuple[str, int]:
+    """Resolve effective inference runtime and shared pool size (env overrides config)."""
+    env_runtime = os.environ.get("ELEVATOR_AI_RUNTIME", "").strip().lower()
+    cfg_runtime = str(getattr(config, "runtime", "") or "").strip().lower() if config is not None else ""
+    runtime = env_runtime or cfg_runtime or "opencv"
+    if runtime == "auto":
+        runtime = _auto_select_runtime()
+
+    env_pool_raw = os.environ.get("ELEVATOR_AI_POOL_SIZE", "").strip()
+    if env_pool_raw:
+        slots = int(env_pool_raw) if env_pool_raw in {str(n) for n in range(1, 17)} else 0
+    elif config is not None and int(getattr(config, "pool_size", 0) or 0) > 0:
+        slots = max(1, min(16, int(config.pool_size)))
+    elif runtime in _HARDWARE_RUNTIMES:
+        # Hardware providers (especially DirectML) perform best sharing 1 GPU session across streams.
+        slots = 1
+    else:
+        slots = 0
+
+    return runtime, slots
+
+
+def model_pool_size(config: Optional[AIVisionConfig] = None) -> int:
+    if config is not None:
+        _, slots = resolve_ai_runtime_and_pool(config)
+        return slots
     raw = os.environ.get("ELEVATOR_AI_POOL_SIZE", "0").strip()
     return int(raw) if raw in {str(n) for n in range(1, 17)} else 0
 
 
-def configure_monitor_threads() -> int:
+def configure_monitor_threads(pool_size_override: Optional[int] = None) -> int:
     """Call at process startup only. OpenCV's thread setting is process-wide."""
     slots = model_pool_size()
+    if not slots and pool_size_override is not None:
+        try:
+            slots = max(0, min(16, int(pool_size_override)))
+        except (TypeError, ValueError):
+            slots = 0
     if slots:
         cv2.setNumThreads(1)
     return slots
@@ -110,7 +164,7 @@ def configure_monitor_threads() -> int:
 
 def _shared_models(config):
     """Workers exclusively lease one network for both views."""
-    slots = model_pool_size()
+    runtime, slots = resolve_ai_runtime_and_pool(config)
     if not slots or not config.enabled or config.backend != "opencv_dnn_onnx":
         return None
     path = os.path.normcase(os.path.realpath(config.model_path))
@@ -118,7 +172,6 @@ def _shared_models(config):
         stat = os.stat(path)
     except OSError:
         return None
-    runtime = os.environ.get("ELEVATOR_AI_RUNTIME", "opencv").strip().lower()
     key = (path, stat.st_size, stat.st_mtime_ns, config.dnn_engine, config.input_size, slots, runtime)
     with _pool_lock:
         pool = _model_pools.get(key)
@@ -439,7 +492,7 @@ class AIVisionDetector:
         return self._infer_with_net(crop, self._load_model())
 
     def _infer_with_net(self, crop: np.ndarray, net) -> list[dict[str, Any]]:
-        size = max(96, int(self.config.input_size or 320))
+        size = max(96, int(self.config.input_size or 640))
         backend = str(self.config.backend or "").strip().lower()
         if backend == "ultralytics_yolo":
             results = net(

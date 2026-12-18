@@ -64,6 +64,6 @@
     "ai_vision_trigger_mode":  "always",
     "ai_vision_person_confirm_threshold":  0.55,
     "ai_vision_dnn_engine":  "auto",
-    "created_at":  "2026-12-14T17:21:28.5528208+08:00",
-    "updated_at":  "2026-12-14T17:21:28.5561146+08:00"
+    "created_at":  "2026-12-18T10:02:46.5514172+08:00",
+    "updated_at":  "2026-12-18T10:02:46.5524939+08:00"
 }

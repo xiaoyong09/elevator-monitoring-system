@@ -33,9 +33,12 @@ def test_system_config_defaults_keep_ai_vision_review_disabled_until_model_is_co
     assert config.ai_vision_enabled is False
     assert config.ai_vision_backend == "opencv_dnn_onnx"
     assert config.ai_vision_model_path == ""
+    assert config.ai_vision_input_size == 640
     assert config.ai_vision_min_interval_seconds == 1.0
     assert config.ai_vision_trigger_mode == "always"
     assert config.ai_vision_dnn_engine == "auto"
+    assert config.ai_vision_runtime == "auto"
+    assert config.ai_vision_pool_size == 0
     assert not hasattr(config, "ai_vision_object_confirm_threshold")
 
 

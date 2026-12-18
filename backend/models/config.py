@@ -91,13 +91,15 @@ class SystemConfig:
     ai_vision_enabled: bool = False
     ai_vision_backend: str = "opencv_dnn_onnx"
     ai_vision_model_path: str = ""
-    ai_vision_input_size: int = 320
+    ai_vision_input_size: int = 640
     ai_vision_confidence_threshold: float = 0.35
     ai_vision_nms_threshold: float = 0.45
     ai_vision_min_interval_seconds: float = 1.0
     ai_vision_trigger_mode: str = "always"
     ai_vision_person_confirm_threshold: float = 0.55
     ai_vision_dnn_engine: str = "auto"
+    ai_vision_runtime: str = "auto"
+    ai_vision_pool_size: int = 0
 
     # 元数据
     created_at: datetime = field(default_factory=datetime.now)
@@ -106,6 +108,13 @@ class SystemConfig:
     def __post_init__(self):
         # Migrate legacy candidate-only sampling to periodic person detection.
         self.ai_vision_trigger_mode = "always"
+        runtime = str(self.ai_vision_runtime or "auto").strip().lower()
+        self.ai_vision_runtime = runtime if runtime in {"auto", "opencv", "directml", "cuda", "openvino", "cpu"} else "auto"
+        try:
+            pool_size = int(self.ai_vision_pool_size or 0)
+        except (TypeError, ValueError):
+            pool_size = 0
+        self.ai_vision_pool_size = max(0, min(16, pool_size))
 
     def to_dict(self) -> dict:
         """转换为字典"""

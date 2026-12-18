@@ -35,6 +35,7 @@ from .monitor_lifecycle_service import MonitorLifecycleService
 from .live_preview_service import (
     LivePreviewManager,
     LivePreviewSettings,
+    MonitorFramePreviewSource,
     normalize_live_preview_idle_timeout,
     normalize_live_preview_max_width,
     normalize_live_preview_quality,
@@ -387,7 +388,7 @@ class ElevatorService:
             ai_vision_enabled=bool(getattr(self.system_config, "ai_vision_enabled", False)),
             ai_vision_backend=str(getattr(self.system_config, "ai_vision_backend", "opencv_dnn_onnx") or "opencv_dnn_onnx"),
             ai_vision_model_path=str(getattr(self.system_config, "ai_vision_model_path", "") or ""),
-            ai_vision_input_size=int(getattr(self.system_config, "ai_vision_input_size", 320) or 320),
+            ai_vision_input_size=int(getattr(self.system_config, "ai_vision_input_size", 640) or 640),
             ai_vision_confidence_threshold=float(
                 getattr(self.system_config, "ai_vision_confidence_threshold", 0.35) or 0.35
             ),
@@ -400,6 +401,8 @@ class ElevatorService:
                 getattr(self.system_config, "ai_vision_person_confirm_threshold", 0.55) or 0.55
             ),
             ai_vision_dnn_engine=str(getattr(self.system_config, "ai_vision_dnn_engine", "auto") or "auto"),
+            ai_vision_runtime=str(getattr(self.system_config, "ai_vision_runtime", "") or ""),
+            ai_vision_pool_size=int(getattr(self.system_config, "ai_vision_pool_size", 0) or 0),
         )
 
         monitor = ElevatorMonitor(config)
@@ -465,6 +468,7 @@ class ElevatorService:
 
         monitor.start()
         self._monitors[elevator_id] = monitor
+        self.live_preview_manager.stop_source(elevator_id)
         self.resume_pending_alarm_media(elevator_id=elevator_id)
         self._update_monitor_status_cache(
             elevator_id,
@@ -593,6 +597,13 @@ class ElevatorService:
             if quality is not None
             else None,
         )
+        monitor = self._monitors.get(elevator_id)
+        if (
+            monitor is not None
+            and monitor.is_running()
+            and callable(getattr(monitor, "wait_for_preview_frame", None))
+        ):
+            return MonitorFramePreviewSource(monitor, settings), settings
         source = self.live_preview_manager.get_source(elevator.id, stream_url, settings)
         return source, settings
 

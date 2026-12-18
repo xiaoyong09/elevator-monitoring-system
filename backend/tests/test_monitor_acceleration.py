@@ -82,3 +82,41 @@ def test_replay_comparison_rejects_missed_alarms_and_timing_changes():
     new['observations'][0]['video_seconds'] = .125
     with pytest.raises(ValueError):
         compare(baseline, new)
+
+
+def test_config_runtime_auto_resolves_directml_and_pool_without_env(tmp_path, monkeypatch):
+    monkeypatch.delenv('ELEVATOR_AI_RUNTIME', raising=False)
+    monkeypatch.delenv('ELEVATOR_AI_POOL_SIZE', raising=False)
+    model_path = tmp_path / 'yolov8n.onnx'
+    model_path.touch()
+
+    monkeypatch.setattr(
+        vision,
+        'detect_accelerator_capabilities',
+        lambda: {
+            'onnxruntime_installed': True,
+            'available_providers': ['DmlExecutionProvider', 'CPUExecutionProvider'],
+            'recommended_provider': 'DmlExecutionProvider',
+            'hardware_accelerated': True,
+        },
+    )
+    runtime, pool_size = vision.resolve_ai_runtime_and_pool(
+        vision.AIVisionConfig(enabled=True, model_path=str(model_path), input_size=640, runtime='auto', pool_size=0)
+    )
+    assert runtime == 'directml'
+    assert pool_size == 1
+
+    detector = vision.AIVisionDetector(
+        vision.AIVisionConfig(enabled=True, model_path=str(model_path), input_size=640, runtime='auto', pool_size=0)
+    )
+    assert detector._pool is not None
+    assert detector._pool.runtime == 'directml'
+    assert detector._pool.maxsize == 1
+
+    monkeypatch.setenv('ELEVATOR_AI_RUNTIME', 'opencv')
+    monkeypatch.setenv('ELEVATOR_AI_POOL_SIZE', '3')
+    env_runtime, env_pool = vision.resolve_ai_runtime_and_pool(
+        vision.AIVisionConfig(enabled=True, model_path=str(model_path), input_size=640, runtime='directml', pool_size=1)
+    )
+    assert env_runtime == 'opencv'
+    assert env_pool == 3

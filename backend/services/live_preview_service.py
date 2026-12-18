@@ -483,6 +483,78 @@ class LivePreviewSource:
                 self._condition.notify_all()
 
 
+class MonitorFramePreviewSource:
+    """Preview adapter that reuses decoded frames from an already-running ElevatorMonitor."""
+
+    def __init__(self, monitor, settings: Optional[LivePreviewSettings] = None):
+        self.elevator_id = getattr(monitor, "elevator_id", "")
+        self.stream_url = getattr(getattr(monitor, "config", None), "rtsp_url", "")
+        self._monitor = monitor
+        self._settings = settings or LivePreviewSettings.build()
+        self.preview_cache = getattr(monitor, "preview_cache", None) or PreviewCache()
+        self._condition = threading.Condition()
+        self._consumer_count = 0
+
+    def acquire(self, target_fps: Optional[int] = None) -> None:
+        with self._condition:
+            self._consumer_count += 1
+
+    def release(self, target_fps: Optional[int] = None) -> None:
+        with self._condition:
+            self._consumer_count = max(0, self._consumer_count - 1)
+
+    def wait_for_frame(
+        self,
+        last_marker=None,
+        timeout_seconds: float = 2.0,
+        *,
+        copy: bool = False,
+    ) -> Tuple[object, Optional[int]]:
+        waiter = getattr(self._monitor, "wait_for_preview_frame", None)
+        if callable(waiter):
+            return waiter(last_marker, timeout_seconds=timeout_seconds, copy=copy)
+        preview = getattr(self._monitor, "preview_sample", None)
+        if callable(preview):
+            frame, marker = preview()
+            if frame is not None and copy:
+                frame = frame.copy()
+            return frame, marker
+        return None, last_marker
+
+    def get_encoded_jpeg(
+        self,
+        frame,
+        marker: Optional[int],
+        encode_fn: Callable[..., Tuple[object, object]],
+        *,
+        max_width: Optional[int],
+        quality: int,
+    ) -> Optional[bytes]:
+        if frame is None:
+            return None
+        buffer, _ = self.preview_cache.encode(
+            marker,
+            frame,
+            encode_fn,
+            max_width=max_width,
+            quality=quality,
+        )
+        return buffer.tobytes() if buffer is not None else None
+
+    def get_status(self) -> Dict[str, object]:
+        running = bool(getattr(self._monitor, "is_running", lambda: False)())
+        return {
+            "elevator_id": self.elevator_id,
+            "stream_url": self.stream_url,
+            "state": "running" if running else "stopped",
+            "consumer_count": self._consumer_count,
+            "shared_monitor_stream": True,
+            "target_fps": self._settings.target_fps,
+            "max_width": self._settings.max_width,
+            "quality": self._settings.quality,
+        }
+
+
 class LivePreviewManager:
     """Owns live preview sources keyed by elevator id."""
 

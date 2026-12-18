@@ -107,6 +107,30 @@ def test_ai_vision_preflight_accepts_existing_ultralytics_yolo_model(tmp_path):
         assert payload["status"] == "ready"
         assert payload["backend"] == "ultralytics_yolo"
         assert payload["model_path"] == str(model_path)
+        assert "accelerators" in payload
         assert not any("鏆備笉鏀寔" in warning for warning in payload["warnings"])
+    finally:
+        restore_config(previous)
+
+
+def test_ai_vision_preflight_warns_when_yolov8n_uses_320_input(tmp_path):
+    previous = main_module.system_config
+    model_path = tmp_path / "yolov8n.onnx"
+    model_path.write_bytes(b"fake")
+    client = install_config(
+        SystemConfig(
+            ai_vision_enabled=True,
+            ai_vision_model_path=str(model_path),
+            ai_vision_input_size=320,
+            ai_vision_runtime="auto",
+        )
+    )
+
+    try:
+        response = client.get("/api/config/ai-vision/preflight")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["runtime"] == "auto"
+        assert any("640" in w for w in payload["warnings"])
     finally:
         restore_config(previous)

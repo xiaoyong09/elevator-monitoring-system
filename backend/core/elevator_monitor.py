@@ -83,13 +83,15 @@ class ElevatorConfig:
     ai_vision_enabled: bool = False
     ai_vision_backend: str = "opencv_dnn_onnx"
     ai_vision_model_path: str = ""
-    ai_vision_input_size: int = 320
+    ai_vision_input_size: int = 640
     ai_vision_confidence_threshold: float = 0.35
     ai_vision_nms_threshold: float = 0.45
     ai_vision_min_interval_seconds: float = 1.0
     ai_vision_trigger_mode: str = "always"
     ai_vision_person_confirm_threshold: float = 0.55
     ai_vision_dnn_engine: str = "auto"
+    ai_vision_runtime: str = ""
+    ai_vision_pool_size: int = 0
     motion_region_min_active_count: int = 1
     event_recording_enabled: bool = True
     event_recording_pre_seconds: float = 12.0
@@ -134,6 +136,8 @@ class ElevatorConfig:
             person_confirm_threshold=float(self.ai_vision_person_confirm_threshold),
             dnn_engine=self.ai_vision_dnn_engine,
             result_max_age_seconds=self.ai_result_max_age_seconds,
+            runtime=str(self.ai_vision_runtime or ""),
+            pool_size=int(self.ai_vision_pool_size or 0),
         )
 
 
@@ -227,6 +231,7 @@ class ElevatorMonitor:
         self._last_event_recorded_at: Optional[datetime] = None
         self._latest_frame: Optional[np.ndarray] = None
         self._sample_lock = threading.RLock()
+        self._preview_condition = threading.Condition(self._sample_lock)
         self.preview_cache = PreviewCache()
         self._frame_sequence = 0
         self._decision_sample = None
@@ -476,6 +481,8 @@ class ElevatorMonitor:
         """Stop the monitor thread."""
 
         self._is_running = False
+        with self._preview_condition:
+            self._preview_condition.notify_all()
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2)
         self._thread = None
@@ -1448,10 +1455,11 @@ class ElevatorMonitor:
         # History and event buffers share one immutable capture. Public
         # readers receive their own mutable arrays.
         frame_copy.setflags(write=False)
-        with self._sample_lock:
+        with self._preview_condition:
             self._frame_sequence += 1
             self._latest_frame = frame_copy
             self._last_frame_at = captured_at
+            self._preview_condition.notify_all()
         self._frame_history.append(
             {
                 "captured_at": captured_at,
@@ -1737,6 +1745,35 @@ class ElevatorMonitor:
                 return None, None
             return self._latest_frame, self._frame_sequence
 
+    def wait_for_preview_frame(
+        self,
+        last_marker=None,
+        timeout_seconds: float = 2.0,
+        *,
+        copy: bool = False,
+    ) -> tuple[Optional[np.ndarray], Optional[int]]:
+        """Wait for the next decoded monitor frame so live preview avoids opening a duplicate RTSP capture."""
+        deadline = time.monotonic() + max(0.05, float(timeout_seconds or 2.0))
+        with self._preview_condition:
+            while self._is_running:
+                if self._latest_frame is not None and self._frame_sequence != last_marker:
+                    frame = self._latest_frame.copy() if copy else self._latest_frame
+                    return frame, self._frame_sequence
+
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    if self._latest_frame is not None and self._is_frame_fresh():
+                        frame = self._latest_frame.copy() if copy else self._latest_frame
+                        return frame, self._frame_sequence
+                    return None, last_marker
+
+                self._preview_condition.wait(timeout=min(remaining, 0.25))
+
+            if self._latest_frame is not None and self._is_frame_fresh():
+                frame = self._latest_frame.copy() if copy else self._latest_frame
+                return frame, self._frame_sequence
+            return None, last_marker
+
     def get_latest_frame(self, include_stale: bool = False) -> Optional[np.ndarray]:
         frame, _ = self.preview_sample(include_stale)
         return frame.copy() if frame is not None else None
@@ -1978,7 +2015,7 @@ class ElevatorMonitor:
             getattr(system_config, "ai_vision_model_path", self.config.ai_vision_model_path) or ""
         )
         self.config.ai_vision_input_size = int(
-            getattr(system_config, "ai_vision_input_size", self.config.ai_vision_input_size) or 320
+            getattr(system_config, "ai_vision_input_size", self.config.ai_vision_input_size) or 640
         )
         self.config.ai_vision_confidence_threshold = float(
             getattr(
@@ -2010,6 +2047,12 @@ class ElevatorMonitor:
         )
         self.config.ai_vision_dnn_engine = str(
             getattr(system_config, "ai_vision_dnn_engine", self.config.ai_vision_dnn_engine) or "auto"
+        )
+        self.config.ai_vision_runtime = str(
+            getattr(system_config, "ai_vision_runtime", self.config.ai_vision_runtime) or ""
+        )
+        self.config.ai_vision_pool_size = int(
+            getattr(system_config, "ai_vision_pool_size", self.config.ai_vision_pool_size) or 0
         )
         self.ai_vision_detector.close()
         self.ai_vision_detector = AIVisionDetector(config=self.config.to_ai_vision_config())

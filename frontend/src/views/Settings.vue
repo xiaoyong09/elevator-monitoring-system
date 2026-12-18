@@ -776,6 +776,13 @@
                   >
                     {{ aiVisionPreflight?.ready ? '已就绪' : config.ai_vision_enabled ? '未就绪' : '未启用' }}
                   </el-tag>
+                  <el-tag
+                    v-if="aiVisionPreflight?.accelerators"
+                    size="small"
+                    :type="aiVisionPreflight.accelerators.hardware_accelerated ? 'success' : 'info'"
+                  >
+                    {{ aiVisionAcceleratorSummary }}
+                  </el-tag>
                 </div>
                 <p>{{ aiVisionPreflightSummary }}</p>
               </div>
@@ -869,6 +876,31 @@
                     <el-option label="OpenCV 5 引擎" value="new" />
                     <el-option label="ONNX Runtime" value="ort" />
                   </el-select>
+                </el-form-item>
+                <el-form-item label="推理加速">
+                  <el-select
+                    v-model="config.ai_vision_runtime"
+                    :disabled="!config.ai_vision_enabled || config.ai_vision_backend !== 'opencv_dnn_onnx'"
+                  >
+                    <el-option label="自动优先 GPU（推荐）" value="auto" />
+                    <el-option label="OpenCV CPU" value="opencv" />
+                    <el-option label="DirectML GPU (Windows)" value="directml" />
+                    <el-option label="CUDA GPU (NVIDIA)" value="cuda" />
+                    <el-option label="OpenVINO (Intel)" value="openvino" />
+                    <el-option label="ONNX Runtime CPU" value="cpu" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="模型共享池">
+                  <div class="ai-vision-input-unit">
+                    <el-input-number
+                      v-model="config.ai_vision_pool_size"
+                      :min="0"
+                      :max="16"
+                      :step="1"
+                      :disabled="!config.ai_vision_enabled"
+                    />
+                    <span class="ai-vision-unit">槽（0=自动）</span>
+                  </div>
                 </el-form-item>
                 <el-form-item label="模型路径" class="is-wide">
                   <el-input
@@ -1144,13 +1176,15 @@ const config = reactive({
   ai_vision_enabled: false,
   ai_vision_backend: 'opencv_dnn_onnx',
   ai_vision_model_path: '',
-  ai_vision_input_size: 320,
+  ai_vision_input_size: 640,
   ai_vision_confidence_threshold: 0.35,
   ai_vision_nms_threshold: 0.45,
   ai_vision_min_interval_seconds: 1.0,
   ai_vision_trigger_mode: 'always',
   ai_vision_person_confirm_threshold: 0.55,
-  ai_vision_dnn_engine: 'auto'
+  ai_vision_dnn_engine: 'auto',
+  ai_vision_runtime: 'auto',
+  ai_vision_pool_size: 0
 })
 
 const settingsTabLabels = {
@@ -1423,6 +1457,16 @@ const appendVoiceTestErrorLog = (message) => {
 }
 
 const aiVisionPreflightSummary = computed(() => formatAIVisionPreflightSummary(aiVisionPreflight.value))
+const aiVisionAcceleratorSummary = computed(() => {
+  const acc = aiVisionPreflight.value?.accelerators
+  if (!acc) return '推理后端待检测'
+  if (acc.hardware_accelerated) {
+    return `硬件加速就绪: ${acc.recommended_provider}`
+  }
+  return acc.onnxruntime_installed
+    ? `仅 CPU (${acc.recommended_provider})`
+    : '仅 OpenCV CPU（安装 onnxruntime-directml 可用 GPU）'
+})
 const aiVisionMetricTiles = computed(() => buildAIVisionSettingsMetricTiles(aiVisionPreflight.value))
 const aiVisionLoadBars = computed(() => buildAIVisionLoadBars(aiVisionPreflight.value))
 const aiVisionPipelineSteps = computed(() => buildAIVisionPipelineSteps(aiVisionPreflight.value))
@@ -1689,13 +1733,15 @@ const resetConfig = () => {
     ai_vision_enabled: false,
     ai_vision_backend: 'opencv_dnn_onnx',
     ai_vision_model_path: '',
-    ai_vision_input_size: 320,
+    ai_vision_input_size: 640,
     ai_vision_confidence_threshold: 0.35,
     ai_vision_nms_threshold: 0.45,
     ai_vision_min_interval_seconds: 1.0,
     ai_vision_trigger_mode: 'always',
     ai_vision_person_confirm_threshold: 0.55,
-    ai_vision_dnn_engine: 'auto'
+    ai_vision_dnn_engine: 'auto',
+    ai_vision_runtime: 'auto',
+    ai_vision_pool_size: 0
   })
   operatorTokenInput.value = getOperatorToken()
   currentOperatorName.value = getCurrentOperatorName()

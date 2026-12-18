@@ -174,6 +174,17 @@ def sanitize_runtime_config(config_path: Path, runtime_root: Path, source_root: 
             sanitized["ai_vision_model_path"] = str(resolved_existing)
             changed = True
 
+        active_model_name = Path(str(sanitized.get("ai_vision_model_path") or "")).name.lower()
+        if active_model_name == "yolov8n.onnx" and sanitized.get("ai_vision_input_size") in (None, "", 320):
+            sanitized["ai_vision_input_size"] = 640
+            changed = True
+        if "ai_vision_runtime" not in sanitized:
+            sanitized["ai_vision_runtime"] = "auto"
+            changed = True
+        if "ai_vision_pool_size" not in sanitized:
+            sanitized["ai_vision_pool_size"] = 0
+            changed = True
+
     if changed or not config_path.exists():
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(_runtime_config_text(sanitized), encoding="utf-8")

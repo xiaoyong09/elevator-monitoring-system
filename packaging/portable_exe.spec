@@ -1,7 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
+import importlib.util
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 
 project_root = Path(SPECPATH).resolve().parent
@@ -26,13 +27,21 @@ datas = [
 ]
 
 datas += collect_data_files("pyttsx3")
+binaries = []
+extra_hiddenimports = []
+
+if importlib.util.find_spec("onnxruntime") is not None:
+    ort_datas, ort_binaries, ort_hiddenimports = collect_all("onnxruntime")
+    datas += ort_datas
+    binaries += ort_binaries
+    extra_hiddenimports += ort_hiddenimports + ["onnxruntime"]
 
 a = Analysis(
     [str(project_root / "scripts" / "launcher.py")],
     pathex=[str(project_root)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
-    hiddenimports=backend_hiddenimports + uvicorn_hiddenimports + websockets_hiddenimports + ["cv2", "numpy"],
+    hiddenimports=backend_hiddenimports + uvicorn_hiddenimports + websockets_hiddenimports + ["cv2", "numpy"] + extra_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

@@ -383,6 +383,7 @@ def test_sanitize_runtime_config_syncs_bundled_models_and_heals_missing_model_pa
                 "db_path": "./data/elevator.db",
                 "log_path": "./logs",
                 "ai_vision_enabled": False,
+                "ai_vision_input_size": 320,
                 "ai_vision_model_path": "./assets/models/yolo11n.onnx",
             }
         ),
@@ -404,6 +405,8 @@ def test_sanitize_runtime_config_syncs_bundled_models_and_heals_missing_model_pa
         assert expected_yolo.is_file()
         assert expected_smoking.is_file()
         assert payload["ai_vision_enabled"] is True
+        assert payload["ai_vision_input_size"] == 640
+        assert payload["ai_vision_runtime"] == "auto"
         assert Path(payload["ai_vision_model_path"]).resolve() == expected_yolo
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)

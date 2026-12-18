@@ -114,6 +114,8 @@ class SystemConfigResponse(BaseModel):
     ai_vision_trigger_mode: str
     ai_vision_person_confirm_threshold: float
     ai_vision_dnn_engine: str
+    ai_vision_runtime: str
+    ai_vision_pool_size: int
 
 
 class UpdateConfigRequest(BaseModel):
@@ -168,6 +170,8 @@ class UpdateConfigRequest(BaseModel):
     ai_vision_trigger_mode: Optional[str] = None
     ai_vision_person_confirm_threshold: Optional[float] = None
     ai_vision_dnn_engine: Optional[str] = None
+    ai_vision_runtime: Optional[str] = None
+    ai_vision_pool_size: Optional[int] = None
 
 
 class VoiceTestRequest(BaseModel):
@@ -242,7 +246,7 @@ def _serialize_config(config) -> dict:
         "ai_vision_enabled": bool(getattr(config, "ai_vision_enabled", False)),
         "ai_vision_backend": str(getattr(config, "ai_vision_backend", "opencv_dnn_onnx") or "opencv_dnn_onnx"),
         "ai_vision_model_path": str(getattr(config, "ai_vision_model_path", "") or ""),
-        "ai_vision_input_size": int(getattr(config, "ai_vision_input_size", 320) or 320),
+        "ai_vision_input_size": int(getattr(config, "ai_vision_input_size", 640) or 640),
         "ai_vision_confidence_threshold": float(getattr(config, "ai_vision_confidence_threshold", 0.35) or 0.35),
         "ai_vision_nms_threshold": float(getattr(config, "ai_vision_nms_threshold", 0.45) or 0.45),
         "ai_vision_min_interval_seconds": float(getattr(config, "ai_vision_min_interval_seconds", 1.0) or 1.0),
@@ -251,6 +255,8 @@ def _serialize_config(config) -> dict:
             getattr(config, "ai_vision_person_confirm_threshold", 0.55) or 0.55
         ),
         "ai_vision_dnn_engine": str(getattr(config, "ai_vision_dnn_engine", "auto") or "auto"),
+        "ai_vision_runtime": str(getattr(config, "ai_vision_runtime", "auto") or "auto"),
+        "ai_vision_pool_size": int(getattr(config, "ai_vision_pool_size", 0) or 0),
     }
 
 
@@ -372,7 +378,7 @@ def _build_ai_vision_resource_plan(config) -> dict:
         }
 
     mode = "固定间隔人员检测"
-    input_size = int(getattr(config, "ai_vision_input_size", 320) or 320)
+    input_size = int(getattr(config, "ai_vision_input_size", 640) or 640)
     interval_seconds = float(getattr(config, "ai_vision_min_interval_seconds", 1.0) or 1.0)
     return {
         "mode": mode,
@@ -385,11 +391,35 @@ def _build_ai_vision_resource_plan(config) -> dict:
 
 
 def _build_ai_vision_preflight(config) -> dict:
+    from ..core.ai_vision_detector import AIVisionConfig, resolve_ai_runtime_and_pool
+    from ..core.onnx_runtime_backend import detect_accelerator_capabilities
+
     enabled = bool(getattr(config, "ai_vision_enabled", False))
     backend = str(getattr(config, "ai_vision_backend", "opencv_dnn_onnx") or "opencv_dnn_onnx")
     model_path = str(getattr(config, "ai_vision_model_path", "") or "").strip()
+    input_size = int(getattr(config, "ai_vision_input_size", 640) or 640)
+    configured_runtime = str(getattr(config, "ai_vision_runtime", "auto") or "auto").strip().lower()
+    configured_pool_size = int(getattr(config, "ai_vision_pool_size", 0) or 0)
+    accelerators = detect_accelerator_capabilities()
+    effective_runtime, effective_pool_size = resolve_ai_runtime_and_pool(
+        AIVisionConfig(
+            enabled=enabled,
+            backend=backend,
+            model_path=model_path,
+            input_size=input_size,
+            runtime=configured_runtime,
+            pool_size=configured_pool_size,
+        )
+    )
     resource_plan = _build_ai_vision_resource_plan(config)
     warnings: list[str] = ["纯视频方案需要有效人体模型；模型不可用时暂停疑似困人预警，门状态监测继续运行"]
+    if model_path and Path(model_path).name.lower() == "yolov8n.onnx" and input_size != 640:
+        warnings.append("内置 yolov8n.onnx 需使用 640 输入尺寸，当前尺寸可能导致推理异常或回退 CPU")
+    if (
+        configured_runtime in {"directml", "cuda", "openvino", "cpu"}
+        and not accelerators.get("onnxruntime_installed")
+    ):
+        warnings.append("当前环境未安装 ONNX Runtime 加速包，运行时将自动回退 OpenCV CPU")
     supported_model_suffixes = {
         "opencv_dnn_onnx": {".onnx"},
         "ultralytics_yolo": {".pt", ".onnx"},
@@ -403,12 +433,17 @@ def _build_ai_vision_preflight(config) -> dict:
             "message": "人员识别未启用，疑似困人预警不可用",
             "backend": backend,
             "model_path": model_path,
-            "input_size": int(getattr(config, "ai_vision_input_size", 320) or 320),
+            "input_size": input_size,
             "trigger_mode": "always",
             "person_evidence_policy": "model_required",
             "runtime_inference_verified": False,
             "min_interval_seconds": float(getattr(config, "ai_vision_min_interval_seconds", 1.0) or 1.0),
             "dnn_engine": str(getattr(config, "ai_vision_dnn_engine", "auto") or "auto"),
+            "runtime": configured_runtime,
+            "effective_runtime": effective_runtime,
+            "pool_size": configured_pool_size,
+            "effective_pool_size": effective_pool_size,
+            "accelerators": accelerators,
             "resource_plan": resource_plan,
             "warnings": warnings,
         }
@@ -445,12 +480,17 @@ def _build_ai_vision_preflight(config) -> dict:
         "message": message,
         "backend": backend,
         "model_path": model_path,
-        "input_size": int(getattr(config, "ai_vision_input_size", 320) or 320),
+        "input_size": input_size,
         "trigger_mode": "always",
         "person_evidence_policy": "model_required",
         "runtime_inference_verified": False,
         "min_interval_seconds": float(getattr(config, "ai_vision_min_interval_seconds", 1.0) or 1.0),
         "dnn_engine": str(getattr(config, "ai_vision_dnn_engine", "auto") or "auto"),
+        "runtime": configured_runtime,
+        "effective_runtime": effective_runtime,
+        "pool_size": configured_pool_size,
+        "effective_pool_size": effective_pool_size,
+        "accelerators": accelerators,
         "resource_plan": resource_plan,
         "warnings": warnings,
     }
@@ -708,6 +748,11 @@ async def update_system_config(
     if req.ai_vision_dnn_engine is not None:
         engine = req.ai_vision_dnn_engine.strip().lower()
         config.ai_vision_dnn_engine = engine if engine in {"auto", "classic", "new", "ort"} else "auto"
+    if req.ai_vision_runtime is not None:
+        rt = req.ai_vision_runtime.strip().lower()
+        config.ai_vision_runtime = rt if rt in {"auto", "opencv", "directml", "cuda", "openvino", "cpu"} else "auto"
+    if req.ai_vision_pool_size is not None:
+        config.ai_vision_pool_size = max(0, min(16, int(req.ai_vision_pool_size)))
 
     config.updated_at = datetime.now()
     config_path = persist_runtime_config(config, request=request)
